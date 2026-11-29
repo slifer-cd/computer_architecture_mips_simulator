@@ -1,35 +1,48 @@
-# React + TypeScript + Vite
+# MIPS Assembler & Pipeline Simulator
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A browser-based assembler and simulator for **MIPS**. Write MIPS assembly, assemble it, then run
+it one instruction at a time or through a 5-stage pipeline, while a datapath schematic shows how
+the data flows.
 
-Currently, two official plugins are available:
+**Live:** https://slifer-cd.github.io/computer_architecture_mips_simulator/
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+> Work in progress: the features below are planned and being built step by step.
 
-## React Compiler
+## Features
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+**Assembler**
 
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
+- The core instruction set from the MIPS green sheet (`MIPS_Green_Sheet.pdf`, page 1, left
+  column), no floating point
+- Pseudo-instructions: `blt`, `bgt`, `ble`, `bge`
+- Directives: `.text`, `.data`, `.word`, `.half`, `.byte`
+- Errors shown at their lines
 
-## Expanding the Oxlint configuration
+**Simulator**
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+- Two modes: without pipelining (one instruction at a time) and a 5-stage pipeline
+  (IF, ID, EX, MEM, WB)
+- Pipeline settings: forwarding on / off, the stage where branches are resolved (ID, EX, MEM),
+  and branch prediction (off, static not taken, static taken, dynamic 1-bit, dynamic 2-bit)
+  with a branch target buffer
+- Datapath schematic for each mode, with the active paths, live values, control signals and,
+  in pipeline mode, the instruction in each stage
+- Pipeline cycle chart with stalls, bubbles, flushes and forwarding
+- Step, Run, Reset, Step Back, and an Examples list
+- Statistics, registers and memory, shown on request
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Development
+
+The project uses [Vite+](https://viteplus.dev) (the `vp` CLI), React 19, TypeScript and
+Tailwind CSS.
+
+```sh
+vp install        # install dependencies
+vp dev            # start the dev server
+vp run build      # type check + production build into dist/
+vp check          # format, lint and type check
+vp test           # run the tests
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Every push to `main` is built and deployed to GitHub Pages by
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
