@@ -159,6 +159,10 @@ examples/        .asm programs, each with a header comment saying what it does
   (`sll $zero, $zero, 0` = `0x00000000`) after every `jal`, so `jr $ra` returns past it and
   nothing useful is skipped. Pass 1 counts `jal` as 2 words.
 - Overflow on `add`, `addi`, `sub` does not stop the run: the result wraps around.
+- `ll` / `sc`: `ll` sets the link to its address; any store touching the linked word clears
+  it; `sc` stores and writes 1 only if the link is still set to its address, otherwise stores
+  nothing and writes 0; `sc` always clears the link.
+- `.text` is read-only: a store below `.data` is a runtime error.
 
 ## Runtime errors
 
