@@ -45,13 +45,20 @@ export function CycleChart({ trace, instructions, lineOf }: Props) {
   const records = trace.slice(-MAX_CYCLES);
   const lastCycle = records.at(-1)?.cycle ?? 0;
 
-  // Keep the newest cycle (right) and the newest instructions (bottom) in view
+  // Keep the newest cycle (right) and the newest instructions (bottom) in view: after every new
+  // cycle, and whenever the chart changes size (e.g. the side panel opens or closes)
+  useEffect(() => {
+    if (scroller.current) scrollToEnd(scroller.current);
+  }, [lastCycle]);
+
+  const hasChart = lastCycle > 0;
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    element.scrollLeft = element.scrollWidth;
-    element.scrollTop = element.scrollHeight;
-  }, [lastCycle]);
+    const observer = new ResizeObserver(() => scrollToEnd(element));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasChart]);
 
   // id -> cycle -> cell
   const cells = new Map<number, Map<number, Cell>>();
@@ -142,6 +149,11 @@ export function CycleChart({ trace, instructions, lineOf }: Props) {
       )}
     </div>
   );
+}
+
+function scrollToEnd(element: HTMLElement) {
+  element.scrollLeft = element.scrollWidth;
+  element.scrollTop = element.scrollHeight;
 }
 
 function ChartCell({ cell }: { cell: Cell }) {
