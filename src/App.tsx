@@ -12,10 +12,19 @@ import type { AssemblyResult } from "./assembler/types.ts";
 import { CodeEditor, type LineMarker } from "./components/CodeEditor.tsx";
 import { MemoryPanel } from "./components/MemoryPanel.tsx";
 import { Messages, type RuntimeMessage } from "./components/Messages.tsx";
+import { PipelineSettings } from "./components/PipelineSettings.tsx";
 import { RegistersPanel } from "./components/RegistersPanel.tsx";
 import { Toolbar, type SimulationMode } from "./components/Toolbar.tsx";
 import { History } from "./simulator/history.ts";
-import { step } from "./simulator/singleCycle.ts";
+import { createPipelineState, step as pipelineStep } from "./simulator/pipeline/pipeline.ts";
+import {
+  DEFAULT_SETTINGS,
+  STAGES,
+  type PipelineSettings as Settings,
+  type PipelineState,
+  type Stage,
+} from "./simulator/pipeline/types.ts";
+import { step as singleStep } from "./simulator/singleCycle.ts";
 import { copyState, createState, type MachineState } from "./simulator/state.ts";
 import { hex } from "./utils/format.ts";
 
@@ -54,6 +63,24 @@ const PANELS = [
 ] as const;
 type PanelId = (typeof PANELS)[number]["id"];
 
+/** Gutter label colours of the pipeline stages (written out in full so Tailwind finds them). */
+const STAGE_CLASS: Record<Stage, string> = {
+  IF: "bg-stage-if text-white",
+  ID: "bg-stage-id text-white",
+  EX: "bg-stage-ex text-black",
+  MEM: "bg-stage-mem text-black",
+  WB: "bg-stage-wb text-white",
+};
+
+function isPipeline(state: MachineState): state is PipelineState {
+  return "settings" in state;
+}
+
+/** One step of whichever simulator the state belongs to: an instruction or a clock cycle. */
+function advance(state: MachineState): boolean {
+  return isPipeline(state) ? pipelineStep(state) !== null : singleStep(state) !== null;
+}
+
 export default function App() {
   const [code, setCode] = useState(SAMPLE);
   const [result, setResult] = useState<AssemblyResult | null>(null);
@@ -62,6 +89,7 @@ export default function App() {
   const [view, setView] = useState<View | null>(null);
   const [running, setRunning] = useState(false);
   const [mode, setMode] = useState<SimulationMode>("single");
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [shown, setShown] = useState<Record<PanelId, boolean>>({
     registers: false,
     memory: false,
@@ -89,10 +117,16 @@ export default function App() {
     }));
   };
 
-  /** Loads a fresh machine for `program` (Assemble, Reset). */
-  const load = (program: AssemblyResult | null) => {
+  /** Loads a fresh machine for `program` (Assemble, Reset, mode or settings change). */
+  const load = (
+    program: AssemblyResult | null,
+    loadMode: SimulationMode = mode,
+    loadSettings: Settings = settings,
+  ) => {
     history.clear();
-    machine.current = program?.ok ? createState(program) : null;
+    if (!program?.ok) machine.current = null;
+    else if (loadMode === "pipeline") machine.current = createPipelineState(program, loadSettings);
+    else machine.current = createState(program);
     publish(true);
   };
 
@@ -107,8 +141,20 @@ export default function App() {
     const live = machine.current;
     if (!live || !canStep) return;
     history.record(live);
-    step(live);
+    advance(live);
     publish();
+  };
+
+  /** Switching mode or changing a pipeline setting restarts the program. */
+  const handleModeChange = (newMode: SimulationMode) => {
+    setRunning(false);
+    setMode(newMode);
+    if (!outdated) load(result, newMode, settings);
+  };
+
+  const handleSettingsChange = (newSettings: Settings) => {
+    setSettings(newSettings);
+    if (!outdated) load(result, mode, newSettings);
   };
 
   const handleStepBack = () => {
@@ -132,7 +178,7 @@ export default function App() {
       const start = performance.now();
       while (performance.now() - start < RUN_BUDGET_MS) {
         history.record(live);
-        if (!step(live)) break;
+        if (!advance(live)) break;
       }
       const snapshot = copyState(live);
       setView((previous) => ({ now: snapshot, before: previous?.now ?? null }));
@@ -144,9 +190,21 @@ export default function App() {
   // What the panels show
   const lineOf = result?.lineOf;
   const markers: LineMarker[] = [];
-  const markedPc = now?.error ? now.error.pc : now && !now.halted ? now.pc : null;
-  const markedLine = markedPc !== null ? lineOf?.get(markedPc) : undefined;
-  if (markedLine !== undefined) markers.push({ line: markedLine, label: "", className: "" });
+  if (now && isPipeline(now) && !now.error) {
+    // Pipeline: every instruction in flight during the last cycle, labelled with its stage
+    const last = now.trace.at(-1);
+    for (const stage of STAGES) {
+      const id = last?.stages[stage];
+      const pc = now.traceInstructions.find((instruction) => instruction.id === id)?.pc;
+      const line = pc !== undefined ? lineOf?.get(pc) : undefined;
+      if (line !== undefined) markers.push({ line, label: stage, className: STAGE_CLASS[stage] });
+    }
+  } else {
+    // Single-cycle (or an error): the instruction that runs next / that failed
+    const markedPc = now?.error ? now.error.pc : now && !now.halted ? now.pc : null;
+    const markedLine = markedPc !== null ? lineOf?.get(markedPc) : undefined;
+    if (markedLine !== undefined) markers.push({ line: markedLine, label: "", className: "" });
+  }
 
   const runtimeError: RuntimeMessage | null = now?.error
     ? { text: now.error.message, line: lineOf?.get(now.error.pc) ?? null }
@@ -160,6 +218,9 @@ export default function App() {
   if (outdated) status = "Code changed: assemble again";
   else if (now) {
     status = `PC ${hex(now.pc)} · ${now.instructions} instructions · ${now.cycles} cycles`;
+    if (isPipeline(now) && now.instructions > 0) {
+      status += ` · CPI ${(now.cycles / now.instructions).toFixed(2)}`;
+    }
     if (now.halted) status += " · finished";
     if (now.error) status += " · stopped on an error";
   }
@@ -177,12 +238,15 @@ export default function App() {
         canReset={result?.ok === true}
         running={running}
         mode={mode}
-        onModeChange={setMode}
-        pipelineAvailable={false}
+        onModeChange={handleModeChange}
+        pipelineAvailable={true}
         toggles={PANELS.map((panel) => ({ ...panel, on: shown[panel.id] }))}
         onToggle={(id) => setShown((s) => ({ ...s, [id]: !s[id as PanelId] }))}
         status={status}
       />
+      {mode === "pipeline" && (
+        <PipelineSettings settings={settings} onChange={handleSettingsChange} disabled={running} />
+      )}
 
       <div className="flex min-h-0 grow">
         <div className="flex w-[40%] min-w-80 flex-col border-r border-border">
