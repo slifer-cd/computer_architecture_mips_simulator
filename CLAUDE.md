@@ -53,6 +53,77 @@ the registers and memory.
 
 GitHub Pages: a workflow builds and deploys on every push to `main`.
 
+## Architecture (planned)
+
+```
+src/isa/         facts about MIPS, shared by everything (lookups only, no logic)
+src/assembler/   source text -> AssemblyResult          (pure TS, no React)
+src/simulator/   AssemblyResult -> running machine       (pure TS, no React)
+src/components/  React panels; App.tsx owns all state and wires everything together
+src/utils/       helpers for the UI
+examples/        .asm programs, each with a header comment saying what it does
+```
+
+### `isa/`
+
+- `instructions.ts`: the 31 instructions as data: mnemonic, format (R / I / J), opcode, funct,
+  operand shape (`rd, rs, rt` / `rt, imm(rs)` / `label` ...), immediate kind (sign / zero
+  extended).
+- `registers.ts`: the 32 register names (`$zero` … `$ra`), numbers, `$0`–`$31` aliases.
+- `pseudo.ts`: `blt bgt ble bge` and their expansions (`slt $at …` + `bne` / `beq`).
+- `control.ts`: main control unit table (RegDst, ALUSrc, MemtoReg, RegWrite, MemRead, MemWrite,
+  Branch, Jump, ALUOp) and ALU control; used by both simulators and the schematics.
+- `memoryMap.ts`: `.text` / `.data` start addresses, memory size, start values of `$sp` / `$gp`.
+
+### `assembler/` (`assembler.ts` runs the stages)
+
+- `types.ts`: Token, Statement, AssemblerMessage, AssemblyResult.
+- `lexer.ts`: line → tokens (label, mnemonic, register, number, directive, comma, parens,
+  comment). Reused for syntax highlighting.
+- `parser.ts`: tokens → statements; checks operands against `isa/instructions.ts`.
+- `expand.ts`: pseudo-instructions → real instructions.
+- `symbols.ts`: **pass 1**: address counter per segment, symbol table, address per statement.
+- `encoder.ts`: **pass 2**: machine words and data bytes (branch offsets in words from PC + 4,
+  jump targets, range checks).
+- `assembler.ts`: runs every stage even after errors; returns the text image, data image,
+  source line ↔ address map and messages.
+
+### `simulator/`
+
+- `memory.ts`: byte-addressed, big-endian; alignment and range checks stop the run.
+- `decode.ts`: word → fields (opcode, rs, rt, rd, shamt, funct, imm, target) + instruction entry.
+- `alu.ts`: ALU operations with overflow detection; shared by both simulators.
+- `state.ts`: the one plain, copyable state object (PC, registers, memory, pipeline registers,
+  predictor, statistics) and its copy function. Any new hidden state goes here, or Step Back
+  breaks.
+- `singleCycle.ts`: `step()` runs one instruction and returns the wire values for the schematic.
+- `pipeline/types.ts`: IF/ID, ID/EX, EX/MEM, MEM/WB register types; pipeline settings.
+- `pipeline/hazards.ts`: forwarding unit and hazard detection (load-use, forwarding off).
+- `pipeline/predictor.ts`: not taken / taken / 1-bit / 2-bit prediction and the BTB.
+- `pipeline/pipeline.ts`: `step()` advances one clock cycle over the 5 stages, handles flushes,
+  records each cycle for the chart.
+- `history.ts`: ring buffer of states for Step Back.
+
+### `components/` and `utils/`
+
+- `Toolbar.tsx`: Assemble, mode switch, Step / Run / Reset / Step Back, Examples, panel toggles.
+- `CodeEditor.tsx`: editor with line numbers, highlighting, error marks, current-line markers.
+- `Messages.tsx`: assembler and runtime messages.
+- `PipelineSettings.tsx`: forwarding, branch resolution stage, prediction type.
+- `CycleChart.tsx`: instruction × cycle chart.
+- `schematic/parts.tsx`: shared SVG pieces (wire, mux, unit box, pipeline register).
+- `schematic/SingleCycleDatapath.tsx`, `schematic/PipelineDatapath.tsx`: the two schematics.
+- `RegistersPanel.tsx`, `MemoryPanel.tsx`, `StatsPanel.tsx`, `BtbPanel.tsx`: hidden by default.
+- `utils/highlight.ts`: lexer tokens → coloured spans.
+- `utils/examples.ts`: bundles `examples/*.asm` (`import.meta.glob` + `?raw`).
+- `utils/format.ts`: hex / binary formatting.
+- `index.css`: Tailwind import and the theme (colours, text size).
+
+### Build order
+
+`isa/instructions.ts` → `isa/registers.ts` → `isa/pseudo.ts` → `isa/memoryMap.ts` →
+`isa/control.ts` → the assembler, from `lexer.ts` onward.
+
 ## Working rules (set by the user)
 
 - Code is written **one file at a time**. Never add or change code in more than one file in a
@@ -78,8 +149,12 @@ GitHub Pages: a workflow builds and deploys on every push to `main`.
 - Memory is big-endian (green sheet, Data Alignment).
 - Pseudo-instructions: `blt`, `bgt`, `ble`, `bge`.
 - Directives: `.text`, `.data`, `.word`, `.half`, `.byte`.
-- Addresses: `.text` starts at `0x00000000`; `.data` is a separate area (start address to
-  decide).
+- Addresses: `.text` starts at `0x00000000`, `.data` at `0x00002000`; `$gp = 0x00002000`,
+  `$sp = 0x00003ffc`. Students won't rely on these values.
+- `jal`: `R[31] = PC + 8`, as on the green sheet. The assembler automatically puts a `nop`
+  (`sll $zero, $zero, 0` = `0x00000000`) after every `jal`, so `jr $ra` returns past it and
+  nothing useful is skipped. Pass 1 counts `jal` as 2 words.
+- Overflow on `add`, `addi`, `sub` does not stop the run: the result wraps around.
 
 ## Runtime errors
 
