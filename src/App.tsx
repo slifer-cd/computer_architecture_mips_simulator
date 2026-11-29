@@ -95,13 +95,10 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [mode, setMode] = useState<SimulationMode>("single");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-  const [shown, setShown] = useState<Record<PanelId, boolean>>({
-    registers: false,
-    memory: false,
-    stats: false,
-    btb: false,
-  });
-  const anyPanelShown = PANELS.some((panel) => shown[panel.id]);
+  /** The open side panel (one at a time, as tabs); null = side column closed. */
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  /** Clicking a panel's button opens it, or closes the column if it is already open. */
+  const togglePanel = (id: PanelId) => setPanel((open) => (open === id ? null : id));
 
   const machine = useRef<MachineState | null>(null);
   const [history] = useState(() => new History<MachineState>());
@@ -247,8 +244,8 @@ export default function App() {
         mode={mode}
         onModeChange={handleModeChange}
         pipelineAvailable={true}
-        toggles={PANELS.map((panel) => ({ ...panel, on: shown[panel.id] }))}
-        onToggle={(id) => setShown((s) => ({ ...s, [id]: !s[id as PanelId] }))}
+        toggles={PANELS.map((p) => ({ ...p, on: panel === p.id }))}
+        onToggle={(id) => togglePanel(id as PanelId)}
         status={status}
       />
       {mode === "pipeline" && (
@@ -256,7 +253,7 @@ export default function App() {
       )}
 
       <div className="flex min-h-0 grow">
-        <div className="flex w-[40%] min-w-80 shrink-0 flex-col border-r border-border">
+        <div className="flex w-[34%] min-w-80 shrink-0 flex-col border-r border-border">
           <div className="min-h-0 grow">
             <CodeEditor
               value={code}
@@ -289,28 +286,44 @@ export default function App() {
           </main>
         )}
 
-        {anyPanelShown && (
-          <aside className="flex w-[36rem] shrink-0 flex-col border-l border-border">
-            {shown.registers && (
-              <div className="min-h-0 flex-1">
-                <RegistersPanel now={now} before={view?.before ?? null} />
-              </div>
-            )}
-            {shown.memory && (
-              <div className="min-h-0 flex-1 border-t border-border first:border-t-0">
-                <MemoryPanel now={now} before={view?.before ?? null} />
-              </div>
-            )}
-            {shown.stats && (
-              <div className="min-h-0 flex-1 border-t border-border first:border-t-0">
-                <StatsPanel now={now} />
-              </div>
-            )}
-            {shown.btb && (
-              <div className="min-h-0 flex-1 border-t border-border first:border-t-0">
+        {panel !== null && (
+          <aside className="flex w-[30rem] shrink-0 flex-col border-l border-border bg-panel">
+            {/* Tabs: one panel at a time */}
+            <div className="flex shrink-0 items-end border-b border-border" role="tablist">
+              {PANELS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={panel === p.id}
+                  onClick={() => setPanel(p.id)}
+                  className={`-mb-px cursor-pointer border-b-2 px-3 py-1 ${
+                    panel === p.id
+                      ? "border-accent text-accent"
+                      : "border-transparent text-muted hover:text-text"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPanel(null)}
+                title="Close the panel"
+                aria-label="Close the panel"
+                className="ml-auto cursor-pointer px-3 py-1 text-muted hover:text-text"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="min-h-0 grow" role="tabpanel">
+              {panel === "registers" && <RegistersPanel now={now} before={view?.before ?? null} />}
+              {panel === "memory" && <MemoryPanel now={now} before={view?.before ?? null} />}
+              {panel === "stats" && <StatsPanel now={now} />}
+              {panel === "btb" && (
                 <BtbPanel now={now} before={view?.before ?? null} lineOf={lineOf} />
-              </div>
-            )}
+              )}
+            </div>
           </aside>
         )}
       </div>
