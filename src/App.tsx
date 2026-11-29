@@ -16,6 +16,7 @@ import { MemoryPanel } from "./components/MemoryPanel.tsx";
 import { Messages, type RuntimeMessage } from "./components/Messages.tsx";
 import { PipelineSettings } from "./components/PipelineSettings.tsx";
 import { RegistersPanel } from "./components/RegistersPanel.tsx";
+import { SingleCycleDatapath } from "./components/schematic/SingleCycleDatapath.tsx";
 import { StatsPanel } from "./components/StatsPanel.tsx";
 import { Toolbar, type SimulationMode } from "./components/Toolbar.tsx";
 import { History } from "./simulator/history.ts";
@@ -27,7 +28,7 @@ import {
   type PipelineState,
   type Stage,
 } from "./simulator/pipeline/types.ts";
-import { step as singleStep } from "./simulator/singleCycle.ts";
+import { step as singleStep, type DatapathValues } from "./simulator/singleCycle.ts";
 import { copyState, createState, type MachineState } from "./simulator/state.ts";
 import { hex } from "./utils/format.ts";
 
@@ -81,9 +82,13 @@ function isPipeline(state: MachineState): state is PipelineState {
   return "settings" in state;
 }
 
-/** One step of whichever simulator the state belongs to: an instruction or a clock cycle. */
-function advance(state: MachineState): boolean {
-  return isPipeline(state) ? pipelineStep(state) !== null : singleStep(state) !== null;
+/** One step of whichever simulator the state belongs to: an instruction or a clock cycle.
+ *  Returns false if nothing ran; `onValues` gets the single-cycle datapath values. */
+function advance(state: MachineState, onValues: (values: DatapathValues) => void): boolean {
+  if (isPipeline(state)) return pipelineStep(state) !== null;
+  const values = singleStep(state);
+  if (values) onValues(values);
+  return values !== null;
 }
 
 export default function App() {
@@ -92,6 +97,9 @@ export default function App() {
   /** The code that `result` was assembled from. */
   const [assembledCode, setAssembledCode] = useState("");
   const [view, setView] = useState<View | null>(null);
+  /** Datapath values of the last instruction run (single-cycle schematic); null after Assemble,
+   *  Reset and Step Back. */
+  const [datapath, setDatapath] = useState<DatapathValues | null>(null);
   const [running, setRunning] = useState(false);
   const [mode, setMode] = useState<SimulationMode>("single");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -131,6 +139,7 @@ export default function App() {
     if (!program?.ok) machine.current = null;
     else if (loadMode === "pipeline") machine.current = createPipelineState(program, loadSettings);
     else machine.current = createState(program);
+    setDatapath(null);
     publish(true);
   };
 
@@ -145,7 +154,7 @@ export default function App() {
     const live = machine.current;
     if (!live || !canStep) return;
     history.record(live);
-    advance(live);
+    advance(live, setDatapath);
     publish();
   };
 
@@ -165,6 +174,7 @@ export default function App() {
     const previous = history.back();
     if (!previous) return;
     machine.current = previous;
+    setDatapath(null);
     publish(true);
   };
 
@@ -180,12 +190,16 @@ export default function App() {
       const live = machine.current;
       if (!live) return;
       const start = performance.now();
+      // A local object, not a reassigned variable: the React Compiler rejects reassigning
+      // effect variables from a callback
+      const last: { values: DatapathValues | null } = { values: null };
       while (performance.now() - start < RUN_BUDGET_MS) {
         history.record(live);
-        if (!advance(live)) break;
+        if (!advance(live, (values) => (last.values = values))) break;
       }
       const snapshot = copyState(live);
       setView((previous) => ({ now: snapshot, before: previous?.now ?? null }));
+      if (last.values) setDatapath(last.values);
       if (live.halted || live.error) setRunning(false);
     }, RUN_INTERVAL_MS);
     return () => clearInterval(id);
@@ -281,8 +295,8 @@ export default function App() {
             />
           </main>
         ) : (
-          <main className="flex min-w-0 grow items-center justify-center text-muted">
-            Datapath schematic (coming soon)
+          <main className="min-w-0 grow p-2">
+            <SingleCycleDatapath values={datapath} />
           </main>
         )}
 
