@@ -9,12 +9,14 @@
 import { useEffect, useRef, useState } from "react";
 import { assemble } from "./assembler/assembler.ts";
 import type { AssemblyResult } from "./assembler/types.ts";
+import { BtbPanel } from "./components/BtbPanel.tsx";
 import { CodeEditor, type LineMarker } from "./components/CodeEditor.tsx";
 import { CycleChart } from "./components/CycleChart.tsx";
 import { MemoryPanel } from "./components/MemoryPanel.tsx";
 import { Messages, type RuntimeMessage } from "./components/Messages.tsx";
 import { PipelineSettings } from "./components/PipelineSettings.tsx";
 import { RegistersPanel } from "./components/RegistersPanel.tsx";
+import { StatsPanel } from "./components/StatsPanel.tsx";
 import { Toolbar, type SimulationMode } from "./components/Toolbar.tsx";
 import { History } from "./simulator/history.ts";
 import { createPipelineState, step as pipelineStep } from "./simulator/pipeline/pipeline.ts";
@@ -61,6 +63,8 @@ interface View {
 const PANELS = [
   { id: "registers", label: "Registers" },
   { id: "memory", label: "Memory" },
+  { id: "stats", label: "Statistics" },
+  { id: "btb", label: "BTB" },
 ] as const;
 type PanelId = (typeof PANELS)[number]["id"];
 
@@ -94,6 +98,8 @@ export default function App() {
   const [shown, setShown] = useState<Record<PanelId, boolean>>({
     registers: false,
     memory: false,
+    stats: false,
+    btb: false,
   });
   const anyPanelShown = PANELS.some((panel) => shown[panel.id]);
 
@@ -293,6 +299,16 @@ export default function App() {
             {shown.memory && (
               <div className="min-h-0 flex-1 border-t border-border first:border-t-0">
                 <MemoryPanel now={now} before={view?.before ?? null} />
+              </div>
+            )}
+            {shown.stats && (
+              <div className="min-h-0 flex-1 border-t border-border first:border-t-0">
+                <StatsPanel now={now} />
+              </div>
+            )}
+            {shown.btb && (
+              <div className="min-h-0 flex-1 border-t border-border first:border-t-0">
+                <BtbPanel now={now} before={view?.before ?? null} lineOf={lineOf} />
               </div>
             )}
           </aside>

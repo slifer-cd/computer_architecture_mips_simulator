@@ -45,10 +45,12 @@ export function CycleChart({ trace, instructions, lineOf }: Props) {
   const records = trace.slice(-MAX_CYCLES);
   const lastCycle = records.at(-1)?.cycle ?? 0;
 
-  // Keep the newest cycle in view
+  // Keep the newest cycle (right) and the newest instructions (bottom) in view
   useEffect(() => {
     const element = scroller.current;
-    if (element) element.scrollLeft = element.scrollWidth;
+    if (!element) return;
+    element.scrollLeft = element.scrollWidth;
+    element.scrollTop = element.scrollHeight;
   }, [lastCycle]);
 
   // id -> cycle -> cell
