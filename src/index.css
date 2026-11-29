@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+/*
+ * Theme: one text size and one set of colours for every panel, in light and dark.
+ *
+ * The colours are CSS custom properties (--c-*), switched by the colour scheme. `@theme inline`
+ * turns them into Tailwind utilities that follow the switch: bg-panel, text-muted,
+ * border-border, text-error, bg-stage-ex, text-syntax-register, ...
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces and text */
+  --c-bg: #f4f5f7;
+  --c-panel: #ffffff;
+  --c-border: #d8dbe2;
+  --c-text: #1d2330;
+  --c-muted: #6b7280;
+
+  /* State */
+  --c-accent: #2563eb;
+  --c-accent-soft: #dce7fd;
+  --c-current-line: #fff3bf;
+  --c-changed: #fde68a; /* a value the last step changed */
+  --c-error: #dc2626;
+  --c-warning: #c2410c;
+  --c-success: #15803d;
+
+  /* Pipeline: stages, and the events drawn in the cycle chart and the schematics */
+  --c-stage-if: #3b82f6;
+  --c-stage-id: #8b5cf6;
+  --c-stage-ex: #f59e0b;
+  --c-stage-mem: #10b981;
+  --c-stage-wb: #ec4899;
+  --c-stall: #9ca3af;
+  --c-flush: #dc2626;
+  --c-forward: #0891b2;
+
+  /* Syntax highlighting (the lexer's token kinds) */
+  --c-syntax-mnemonic: #7c3aed;
+  --c-syntax-directive: #be185d;
+  --c-syntax-register: #0369a1;
+  --c-syntax-number: #b45309;
+  --c-syntax-label: #15803d;
+  --c-syntax-comment: #6b7280;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-bg: #0f1115;
+    --c-panel: #171a21;
+    --c-border: #2b303b;
+    --c-text: #e5e7eb;
+    --c-muted: #9ca3af;
+
+    --c-accent: #60a5fa;
+    --c-accent-soft: #1c3557;
+    --c-current-line: #3a3416;
+    --c-changed: #5c4a12;
+    --c-error: #f87171;
+    --c-warning: #fb923c;
+    --c-success: #4ade80;
+
+    --c-stage-if: #60a5fa;
+    --c-stage-id: #a78bfa;
+    --c-stage-ex: #fbbf24;
+    --c-stage-mem: #34d399;
+    --c-stage-wb: #f472b6;
+    --c-stall: #6b7280;
+    --c-flush: #f87171;
+    --c-forward: #22d3ee;
+
+    --c-syntax-mnemonic: #c4b5fd;
+    --c-syntax-directive: #f9a8d4;
+    --c-syntax-register: #7dd3fc;
+    --c-syntax-number: #fcd34d;
+    --c-syntax-label: #86efac;
+    --c-syntax-comment: #8b93a1;
+  }
+}
+
+@theme inline {
+  /* The one text size: `text-ui`. Code uses the same size in `font-mono`. */
+  --text-ui: 13px;
+  --text-ui--line-height: 1.5;
+  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
+
+  --color-bg: var(--c-bg);
+  --color-panel: var(--c-panel);
+  --color-border: var(--c-border);
+  --color-text: var(--c-text);
+  --color-muted: var(--c-muted);
+
+  --color-accent: var(--c-accent);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-current-line: var(--c-current-line);
+  --color-changed: var(--c-changed);
+  --color-error: var(--c-error);
+  --color-warning: var(--c-warning);
+  --color-success: var(--c-success);
+
+  --color-stage-if: var(--c-stage-if);
+  --color-stage-id: var(--c-stage-id);
+  --color-stage-ex: var(--c-stage-ex);
+  --color-stage-mem: var(--c-stage-mem);
+  --color-stage-wb: var(--c-stage-wb);
+  --color-stall: var(--c-stall);
+  --color-flush: var(--c-flush);
+  --color-forward: var(--c-forward);
+
+  --color-syntax-mnemonic: var(--c-syntax-mnemonic);
+  --color-syntax-directive: var(--c-syntax-directive);
+  --color-syntax-register: var(--c-syntax-register);
+  --color-syntax-number: var(--c-syntax-number);
+  --color-syntax-label: var(--c-syntax-label);
+  --color-syntax-comment: var(--c-syntax-comment);
+}
+
+@layer base {
+  /* The app fills the window; panels scroll inside, the page itself never does. */
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply overflow-hidden bg-bg font-sans text-ui text-text;
+  }
+}

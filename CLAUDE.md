@@ -163,6 +163,9 @@ examples/        .asm programs, each with a header comment saying what it does
   it; `sc` stores and writes 1 only if the link is still set to its address, otherwise stores
   nothing and writes 0; `sc` always clears the link.
 - `.text` is read-only: a store below `.data` is a runtime error.
+- `$ra` starts at 0 (like the other registers except `$sp` / `$gp`), so a `jr $ra` in main
+  jumps back to the first instruction and the program starts again (registers and memory are
+  not reset).
 
 ## Runtime errors
 
