@@ -58,7 +58,7 @@ GitHub Pages: a workflow builds and deploys on every push to `main`.
 - Code is written **one file at a time**. Never add or change code in more than one file in a
   single step.
 - Don't write tests unless asked.
-- Never create git branches. All work happens on `main`.
+- All coding happens on the `dev` branch only. Never create other branches.
 
 ## Technologies
 
