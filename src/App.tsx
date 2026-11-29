@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { assemble } from "./assembler/assembler.ts";
 import type { AssemblyResult } from "./assembler/types.ts";
 import { CodeEditor, type LineMarker } from "./components/CodeEditor.tsx";
+import { CycleChart } from "./components/CycleChart.tsx";
 import { MemoryPanel } from "./components/MemoryPanel.tsx";
 import { Messages, type RuntimeMessage } from "./components/Messages.tsx";
 import { PipelineSettings } from "./components/PipelineSettings.tsx";
@@ -249,7 +250,7 @@ export default function App() {
       )}
 
       <div className="flex min-h-0 grow">
-        <div className="flex w-[40%] min-w-80 flex-col border-r border-border">
+        <div className="flex w-[40%] min-w-80 shrink-0 flex-col border-r border-border">
           <div className="min-h-0 grow">
             <CodeEditor
               value={code}
@@ -268,9 +269,19 @@ export default function App() {
           </div>
         </div>
 
-        <main className="flex min-w-0 grow items-center justify-center text-muted">
-          Datapath schematic (coming soon)
-        </main>
+        {mode === "pipeline" ? (
+          <main className="min-w-0 grow">
+            <CycleChart
+              trace={now && isPipeline(now) ? now.trace : []}
+              instructions={now && isPipeline(now) ? now.traceInstructions : []}
+              lineOf={lineOf}
+            />
+          </main>
+        ) : (
+          <main className="flex min-w-0 grow items-center justify-center text-muted">
+            Datapath schematic (coming soon)
+          </main>
+        )}
 
         {anyPanelShown && (
           <aside className="flex w-[36rem] shrink-0 flex-col border-l border-border">
