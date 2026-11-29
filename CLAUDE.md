@@ -21,10 +21,16 @@ No reference assembler: the output is checked against the green sheet.
   - resolution stage: ID, EX or MEM;
   - prediction on or off;
   - prediction type: static not taken, static taken, dynamic 1-bit, dynamic 2-bit.
+- **Jumps** (`j`, `jal`, `jr`) are resolved in ID; the branch resolution setting only applies
+  to `beq` / `bne`.
+- **Register file**: written in the first half of the cycle, read in the second half, so WB and
+  ID in the same cycle don't conflict.
+- **Forwarding off**: the dependent instruction waits in ID until the value is written back.
+- **Cycle chart trace**: the last 256 cycles are kept (the trace is copied for Step Back).
 - **Prediction off** behaves like static not taken: fetch sequentially, flush on a taken branch.
 - **Branch target buffer** in IF gives the target early (static taken and the dynamic
   predictors). The first time a branch is seen it has no entry, so the prediction can't be used.
-  The BTB is shown in the UI.
+  The BTB is shown in the UI. Fixed size: 16 entries, direct-mapped by PC.
 
 ## Program end
 

@@ -10,7 +10,9 @@ import { useEffect, useRef, useState } from "react";
 import { assemble } from "./assembler/assembler.ts";
 import type { AssemblyResult } from "./assembler/types.ts";
 import { CodeEditor, type LineMarker } from "./components/CodeEditor.tsx";
+import { MemoryPanel } from "./components/MemoryPanel.tsx";
 import { Messages, type RuntimeMessage } from "./components/Messages.tsx";
+import { RegistersPanel } from "./components/RegistersPanel.tsx";
 import { Toolbar, type SimulationMode } from "./components/Toolbar.tsx";
 import { History } from "./simulator/history.ts";
 import { step } from "./simulator/singleCycle.ts";
@@ -45,6 +47,13 @@ interface View {
   before: MachineState | null;
 }
 
+/** The panels the user can show; all hidden at the start. */
+const PANELS = [
+  { id: "registers", label: "Registers" },
+  { id: "memory", label: "Memory" },
+] as const;
+type PanelId = (typeof PANELS)[number]["id"];
+
 export default function App() {
   const [code, setCode] = useState(SAMPLE);
   const [result, setResult] = useState<AssemblyResult | null>(null);
@@ -53,6 +62,11 @@ export default function App() {
   const [view, setView] = useState<View | null>(null);
   const [running, setRunning] = useState(false);
   const [mode, setMode] = useState<SimulationMode>("single");
+  const [shown, setShown] = useState<Record<PanelId, boolean>>({
+    registers: false,
+    memory: false,
+  });
+  const anyPanelShown = PANELS.some((panel) => shown[panel.id]);
 
   const machine = useRef<MachineState | null>(null);
   const [history] = useState(() => new History<MachineState>());
@@ -165,8 +179,8 @@ export default function App() {
         mode={mode}
         onModeChange={setMode}
         pipelineAvailable={false}
-        toggles={[]}
-        onToggle={() => {}}
+        toggles={PANELS.map((panel) => ({ ...panel, on: shown[panel.id] }))}
+        onToggle={(id) => setShown((s) => ({ ...s, [id]: !s[id as PanelId] }))}
         status={status}
       />
 
@@ -193,6 +207,21 @@ export default function App() {
         <main className="flex min-w-0 grow items-center justify-center text-muted">
           Datapath schematic (coming soon)
         </main>
+
+        {anyPanelShown && (
+          <aside className="flex w-[36rem] shrink-0 flex-col border-l border-border">
+            {shown.registers && (
+              <div className="min-h-0 flex-1">
+                <RegistersPanel now={now} before={view?.before ?? null} />
+              </div>
+            )}
+            {shown.memory && (
+              <div className="min-h-0 flex-1 border-t border-border first:border-t-0">
+                <MemoryPanel now={now} before={view?.before ?? null} />
+              </div>
+            )}
+          </aside>
+        )}
       </div>
     </div>
   );
