@@ -1,102 +1,332 @@
-import { useState } from "react";
-import heroImg from "./assets/hero.png";
-import reactLogo from "./assets/react.svg";
-import viteLogo from "./assets/vite.svg";
-import "./App.css";
+// The app: owns all state and wires the editor, the assembler and the simulator together.
+//
+// - The live machine state lives in a ref and is changed in place by the simulator (in event
+//   handlers and the Run loop, never during render).
+// - React only renders snapshots of it: `view = { now, before }`, so panels can highlight what
+//   the last step changed. Load and Reset set `before` to null.
+// - `history` keeps copies for Step Back.
 
-function App() {
-  const [count, setCount] = useState(0);
+import { useEffect, useRef, useState } from "react";
+import { assemble } from "./assembler/assembler.ts";
+import type { AssemblyResult } from "./assembler/types.ts";
+import { BtbPanel } from "./components/BtbPanel.tsx";
+import { CodeEditor, type LineMarker } from "./components/CodeEditor.tsx";
+import { CycleChart } from "./components/CycleChart.tsx";
+import { MemoryPanel } from "./components/MemoryPanel.tsx";
+import { Messages, type RuntimeMessage } from "./components/Messages.tsx";
+import { PipelineSettings } from "./components/PipelineSettings.tsx";
+import { RegistersPanel } from "./components/RegistersPanel.tsx";
+import { StatsPanel } from "./components/StatsPanel.tsx";
+import { Toolbar, type SimulationMode } from "./components/Toolbar.tsx";
+import { History } from "./simulator/history.ts";
+import { createPipelineState, step as pipelineStep } from "./simulator/pipeline/pipeline.ts";
+import {
+  DEFAULT_SETTINGS,
+  STAGES,
+  type PipelineSettings as Settings,
+  type PipelineState,
+  type Stage,
+} from "./simulator/pipeline/types.ts";
+import { step as singleStep } from "./simulator/singleCycle.ts";
+import { copyState, createState, type MachineState } from "./simulator/state.ts";
+import { hex } from "./utils/format.ts";
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button type="button" className="counter" onClick={() => setCount((count) => count + 1)}>
-          Count is {count}
-        </button>
-      </section>
+const SAMPLE = `# Sum of an array
+        .data
+array:  .word 3, 4, -2, 10
+count:  .word 4
 
-      <div className="ticks"></div>
+        .text
+main:   lui  $t0, 0
+        ori  $t0, $t0, 0x2000   # $t0 = address of array
+        lw   $t1, 16($t0)       # $t1 = count
+        add  $t2, $zero, $zero  # $t2 = sum
+loop:   ble  $t1, $zero, done
+        lw   $t3, 0($t0)
+        add  $t2, $t2, $t3
+        addi $t0, $t0, 4
+        addi $t1, $t1, -1
+        j    loop
+done:
+`;
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+/** Time the Run loop may spend per tick, and the tick interval (ms). */
+const RUN_BUDGET_MS = 12;
+const RUN_INTERVAL_MS = 16;
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  );
+interface View {
+  now: MachineState;
+  before: MachineState | null;
 }
 
-export default App;
+/** The panels the user can show; all hidden at the start. */
+const PANELS = [
+  { id: "registers", label: "Registers" },
+  { id: "memory", label: "Memory" },
+  { id: "stats", label: "Statistics" },
+  { id: "btb", label: "BTB" },
+] as const;
+type PanelId = (typeof PANELS)[number]["id"];
+
+/** Gutter label colours of the pipeline stages (written out in full so Tailwind finds them). */
+const STAGE_CLASS: Record<Stage, string> = {
+  IF: "bg-stage-if text-white",
+  ID: "bg-stage-id text-white",
+  EX: "bg-stage-ex text-black",
+  MEM: "bg-stage-mem text-black",
+  WB: "bg-stage-wb text-white",
+};
+
+function isPipeline(state: MachineState): state is PipelineState {
+  return "settings" in state;
+}
+
+/** One step of whichever simulator the state belongs to: an instruction or a clock cycle. */
+function advance(state: MachineState): boolean {
+  return isPipeline(state) ? pipelineStep(state) !== null : singleStep(state) !== null;
+}
+
+export default function App() {
+  const [code, setCode] = useState(SAMPLE);
+  const [result, setResult] = useState<AssemblyResult | null>(null);
+  /** The code that `result` was assembled from. */
+  const [assembledCode, setAssembledCode] = useState("");
+  const [view, setView] = useState<View | null>(null);
+  const [running, setRunning] = useState(false);
+  const [mode, setMode] = useState<SimulationMode>("single");
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  /** The open side panel (one at a time, as tabs); null = side column closed. */
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  /** Clicking a panel's button opens it, or closes the column if it is already open. */
+  const togglePanel = (id: PanelId) => setPanel((open) => (open === id ? null : id));
+
+  const machine = useRef<MachineState | null>(null);
+  const [history] = useState(() => new History<MachineState>());
+
+  const outdated = result !== null && code !== assembledCode;
+  const now = view?.now ?? null;
+  const canStep = now !== null && !outdated && !now.halted && now.error === null;
+
+  /** Shows the live machine state (a copy) as the new snapshot. */
+  const publish = (resetBefore = false) => {
+    const live = machine.current;
+    if (!live) {
+      setView(null);
+      return;
+    }
+    const snapshot = copyState(live);
+    setView((previous) => ({
+      now: snapshot,
+      before: resetBefore ? null : (previous?.now ?? null),
+    }));
+  };
+
+  /** Loads a fresh machine for `program` (Assemble, Reset, mode or settings change). */
+  const load = (
+    program: AssemblyResult | null,
+    loadMode: SimulationMode = mode,
+    loadSettings: Settings = settings,
+  ) => {
+    history.clear();
+    if (!program?.ok) machine.current = null;
+    else if (loadMode === "pipeline") machine.current = createPipelineState(program, loadSettings);
+    else machine.current = createState(program);
+    publish(true);
+  };
+
+  const handleAssemble = () => {
+    const assembled = assemble(code);
+    setResult(assembled);
+    setAssembledCode(code);
+    load(assembled);
+  };
+
+  const handleStep = () => {
+    const live = machine.current;
+    if (!live || !canStep) return;
+    history.record(live);
+    advance(live);
+    publish();
+  };
+
+  /** Switching mode or changing a pipeline setting restarts the program. */
+  const handleModeChange = (newMode: SimulationMode) => {
+    setRunning(false);
+    setMode(newMode);
+    if (!outdated) load(result, newMode, settings);
+  };
+
+  const handleSettingsChange = (newSettings: Settings) => {
+    setSettings(newSettings);
+    if (!outdated) load(result, mode, newSettings);
+  };
+
+  const handleStepBack = () => {
+    const previous = history.back();
+    if (!previous) return;
+    machine.current = previous;
+    publish(true);
+  };
+
+  const handleReset = () => {
+    setRunning(false);
+    load(result);
+  };
+
+  // Run: each tick runs as many steps as fit in the time budget, then shows the result once.
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => {
+      const live = machine.current;
+      if (!live) return;
+      const start = performance.now();
+      while (performance.now() - start < RUN_BUDGET_MS) {
+        history.record(live);
+        if (!advance(live)) break;
+      }
+      const snapshot = copyState(live);
+      setView((previous) => ({ now: snapshot, before: previous?.now ?? null }));
+      if (live.halted || live.error) setRunning(false);
+    }, RUN_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [running, history]);
+
+  // What the panels show
+  const lineOf = result?.lineOf;
+  const markers: LineMarker[] = [];
+  if (now && isPipeline(now) && !now.error) {
+    // Pipeline: every instruction in flight during the last cycle, labelled with its stage
+    const last = now.trace.at(-1);
+    for (const stage of STAGES) {
+      const id = last?.stages[stage];
+      const pc = now.traceInstructions.find((instruction) => instruction.id === id)?.pc;
+      const line = pc !== undefined ? lineOf?.get(pc) : undefined;
+      if (line !== undefined) markers.push({ line, label: stage, className: STAGE_CLASS[stage] });
+    }
+  } else {
+    // Single-cycle (or an error): the instruction that runs next / that failed
+    const markedPc = now?.error ? now.error.pc : now && !now.halted ? now.pc : null;
+    const markedLine = markedPc !== null ? lineOf?.get(markedPc) : undefined;
+    if (markedLine !== undefined) markers.push({ line: markedLine, label: "", className: "" });
+  }
+
+  const runtimeError: RuntimeMessage | null = now?.error
+    ? { text: now.error.message, line: lineOf?.get(now.error.pc) ?? null }
+    : null;
+
+  const summary = result?.ok
+    ? `Assembled: ${result.text.length} instructions, ${result.data.length} data bytes`
+    : undefined;
+
+  let status = "";
+  if (outdated) status = "Code changed: assemble again";
+  else if (now) {
+    status = `PC ${hex(now.pc)} · ${now.instructions} instructions · ${now.cycles} cycles`;
+    if (isPipeline(now) && now.instructions > 0) {
+      status += ` · CPI ${(now.cycles / now.instructions).toFixed(2)}`;
+    }
+    if (now.halted) status += " · finished";
+    if (now.error) status += " · stopped on an error";
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <Toolbar
+        onAssemble={handleAssemble}
+        onStep={handleStep}
+        onRunToggle={() => setRunning((r) => !r)}
+        onStepBack={handleStepBack}
+        onReset={handleReset}
+        canStep={canStep}
+        canStepBack={!running && history.size > 0 && view !== null}
+        canReset={result?.ok === true}
+        running={running}
+        mode={mode}
+        onModeChange={handleModeChange}
+        pipelineAvailable={true}
+        toggles={PANELS.map((p) => ({ ...p, on: panel === p.id }))}
+        onToggle={(id) => togglePanel(id as PanelId)}
+        status={status}
+      />
+      {mode === "pipeline" && (
+        <PipelineSettings settings={settings} onChange={handleSettingsChange} disabled={running} />
+      )}
+
+      <div className="flex min-h-0 grow">
+        <div className="flex w-[34%] min-w-80 shrink-0 flex-col border-r border-border">
+          <div className="min-h-0 grow">
+            <CodeEditor
+              value={code}
+              onChange={setCode}
+              messages={result?.messages ?? []}
+              markers={markers}
+              readOnly={running}
+            />
+          </div>
+          <div className="h-40 shrink-0 border-t border-border">
+            <Messages
+              messages={result?.messages ?? []}
+              runtimeError={runtimeError}
+              summary={summary}
+            />
+          </div>
+        </div>
+
+        {mode === "pipeline" ? (
+          <main className="min-w-0 grow">
+            <CycleChart
+              trace={now && isPipeline(now) ? now.trace : []}
+              instructions={now && isPipeline(now) ? now.traceInstructions : []}
+              lineOf={lineOf}
+            />
+          </main>
+        ) : (
+          <main className="flex min-w-0 grow items-center justify-center text-muted">
+            Datapath schematic (coming soon)
+          </main>
+        )}
+
+        {panel !== null && (
+          <aside className="flex w-[30rem] shrink-0 flex-col border-l border-border bg-panel">
+            {/* Tabs: one panel at a time */}
+            <div className="flex shrink-0 items-end border-b border-border" role="tablist">
+              {PANELS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={panel === p.id}
+                  onClick={() => setPanel(p.id)}
+                  className={`-mb-px cursor-pointer border-b-2 px-3 py-1 ${
+                    panel === p.id
+                      ? "border-accent text-accent"
+                      : "border-transparent text-muted hover:text-text"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPanel(null)}
+                title="Close the panel"
+                aria-label="Close the panel"
+                className="ml-auto cursor-pointer px-3 py-1 text-muted hover:text-text"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="min-h-0 grow" role="tabpanel">
+              {panel === "registers" && <RegistersPanel now={now} before={view?.before ?? null} />}
+              {panel === "memory" && <MemoryPanel now={now} before={view?.before ?? null} />}
+              {panel === "stats" && <StatsPanel now={now} />}
+              {panel === "btb" && (
+                <BtbPanel now={now} before={view?.before ?? null} lineOf={lineOf} />
+              )}
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
