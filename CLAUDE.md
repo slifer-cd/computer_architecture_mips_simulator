@@ -149,6 +149,10 @@ examples/        .asm programs, each with a header comment saying what it does
 - Memory is big-endian (green sheet, Data Alignment).
 - Pseudo-instructions: `blt`, `bgt`, `ble`, `bge`.
 - Directives: `.text`, `.data`, `.word`, `.half`, `.byte`.
+- Numbers: decimal (`42`, `-3`), hex (`0x1f`), binary (`0b101`).
+- Labels: a label definition must end with a colon (`loop:` or `loop :`, spaces allowed
+  before the colon); without it the word is read as a mnemonic. Labels go on their own line (the label then belongs to the next statement) or on the same line
+  as an instruction / directive.
 - Addresses: `.text` starts at `0x00000000`, `.data` at `0x00002000`; `$gp = 0x00002000`,
   `$sp = 0x00003ffc`. Students won't rely on these values.
 - `jal`: `R[31] = PC + 8`, as on the green sheet. The assembler automatically puts a `nop`
