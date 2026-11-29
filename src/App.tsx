@@ -16,6 +16,7 @@ import { MemoryPanel } from "./components/MemoryPanel.tsx";
 import { Messages, type RuntimeMessage } from "./components/Messages.tsx";
 import { PipelineSettings } from "./components/PipelineSettings.tsx";
 import { RegistersPanel } from "./components/RegistersPanel.tsx";
+import { PipelineDatapath } from "./components/schematic/PipelineDatapath.tsx";
 import { SingleCycleDatapath } from "./components/schematic/SingleCycleDatapath.tsx";
 import { StatsPanel } from "./components/StatsPanel.tsx";
 import { Toolbar, type SimulationMode } from "./components/Toolbar.tsx";
@@ -287,12 +288,18 @@ export default function App() {
         </div>
 
         {mode === "pipeline" ? (
-          <main className="min-w-0 grow">
-            <CycleChart
-              trace={now && isPipeline(now) ? now.trace : []}
-              instructions={now && isPipeline(now) ? now.traceInstructions : []}
-              lineOf={lineOf}
-            />
+          <main className="flex min-w-0 grow flex-col">
+            {/* Split: the datapath on top, the cycle chart below */}
+            <div className="min-h-0 flex-[3] p-2">
+              <PipelineDatapath state={now && isPipeline(now) ? now : null} />
+            </div>
+            <div className="min-h-0 flex-[2] border-t border-border">
+              <CycleChart
+                trace={now && isPipeline(now) ? now.trace : []}
+                instructions={now && isPipeline(now) ? now.traceInstructions : []}
+                lineOf={lineOf}
+              />
+            </div>
           </main>
         ) : (
           <main className="min-w-0 grow p-2">
