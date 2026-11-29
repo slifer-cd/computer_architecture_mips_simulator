@@ -11,10 +11,18 @@ import { MUX_WIDTH, muxInput, type Point } from "./geometry.ts";
 /** How a part is drawn: unused, used by the current instruction, or a forwarding path. */
 export type Look = "idle" | "active" | "forward";
 
+// Class names are written out in full: Tailwind only generates classes it finds in the source.
 const STROKE: Record<Look, string> = {
   idle: "stroke-border",
   active: "stroke-accent",
   forward: "stroke-forward",
+};
+
+/** Fill in the same colour as the stroke (arrowheads, junction dots). */
+const FILL: Record<Look, string> = {
+  idle: "fill-border",
+  active: "fill-accent",
+  forward: "fill-forward",
 };
 
 const TEXT: Record<Look, string> = {
@@ -41,7 +49,7 @@ export function SchematicDefs() {
           markerHeight="6"
           orient="auto-start-reverse"
         >
-          <path d="M0,0 L10,5 L0,10 z" className={STROKE[look].replace("stroke-", "fill-")} />
+          <path d="M0,0 L10,5 L0,10 z" className={FILL[look]} />
         </marker>
       ))}
     </defs>
@@ -76,9 +84,7 @@ export function Wire(props: {
 
 /** A small dot where wires join. */
 export function Dot({ at, look = "idle" }: { at: Point; look?: Look }) {
-  return (
-    <circle cx={at[0]} cy={at[1]} r={3} className={STROKE[look].replace("stroke-", "fill-")} />
-  );
+  return <circle cx={at[0]} cy={at[1]} r={3} className={FILL[look]} />;
 }
 
 /** A rectangular unit (PC, memories, register file, control, ...) with a title and optional

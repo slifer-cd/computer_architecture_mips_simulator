@@ -4,176 +4,176 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A MIPS assembler with two ways to simulate the assembled program:
+A browser-based **MIPS assembler and simulator** (TypeScript + React 19) with two ways to run the
+assembled program, each with its own datapath schematic:
 
-- **Without pipelining**: one instruction at a time.
-- **With a 5-stage pipeline**.
+- **Single-cycle**: one instruction per step.
+- **5-stage pipeline** (IF, ID, EX, MEM, WB): one clock cycle per step, with forwarding,
+  stalls, flushes and branch prediction.
 
-No reference assembler: the output is checked against the green sheet.
+Status: the assembler, both simulators and the UI (editor, messages, toolbar, both schematics,
+cycle chart, Registers / Memory / Statistics / BTB panels) work. Still to do: see `TODO.md`
+(examples, GitHub Pages deploy, smaller fixes).
 
-## Pipeline
-
-- **Branches**: no architectural delay slot. The hardware inserts the bubble (stall / flush),
-  so a program gives the same result in both modes.
-- **Hazards**: forwarding and load-use stalls. Forwarding is a setting: when it is off, the
-  hazard unit stalls until the value is written back.
-- **Branch settings** (chosen by the user in the UI):
-  - resolution stage: ID, EX or MEM;
-  - prediction on or off;
-  - prediction type: static not taken, static taken, dynamic 1-bit, dynamic 2-bit.
-- **Jumps** (`j`, `jal`, `jr`) are resolved in ID; the branch resolution setting only applies
-  to `beq` / `bne`.
-- **Register file**: written in the first half of the cycle, read in the second half, so WB and
-  ID in the same cycle don't conflict.
-- **Forwarding off**: the dependent instruction waits in ID until the value is written back.
-- **Cycle chart trace**: the last 256 cycles are kept (the trace is copied for Step Back).
-- **Prediction off** behaves like static not taken: fetch sequentially, flush on a taken branch.
-- **Branch target buffer** in IF gives the target early (static taken and the dynamic
-  predictors). The first time a branch is seen it has no entry, so the prediction can't be used.
-  The BTB is shown in the UI. Fixed size: 16 entries, direct-mapped by PC.
-
-## Program end
-
-No syscalls. The program stops when the PC runs past the last instruction. Results are read from
-the registers and memory.
-
-## UI
-
-- A **schematic (SVG)** of the datapath that shows the data flow. Two schematics, one per mode:
-  the single-cycle datapath, and the pipelined one (IF/ID, ID/EX, EX/MEM, MEM/WB registers,
-  forwarding and hazard units). It shows:
-  - the active paths, highlighted;
-  - live values on the wires (PC, register values, ALU result, memory data, mux selections);
-  - the control signals and their values;
-  - in pipeline mode, the instruction in each stage, with stalls, flushes and forwarding in
-    their own colours.
-- **Pipeline cycle chart**: instruction × cycle (IF ID EX MEM WB per row), with stalls,
-  bubbles, flushes and forwarding.
-- **Statistics, registers, memory**: hidden by default; the user opens them (a button or
-  similar) when they want to see them.
-- **Controls**: Step / Run / Reset, Step Back, Examples list.
-- **Code editor**: syntax highlighting, line numbers, assembler errors marked at their lines
-  and listed, a marker on the line being executed.
-
-## Deploy
-
-GitHub Pages: a workflow builds and deploys on every push to `main`.
-
-## Architecture (planned)
-
-```
-src/isa/         facts about MIPS, shared by everything (lookups only, no logic)
-src/assembler/   source text -> AssemblyResult          (pure TS, no React)
-src/simulator/   AssemblyResult -> running machine       (pure TS, no React)
-src/components/  React panels; App.tsx owns all state and wires everything together
-src/utils/       helpers for the UI
-examples/        .asm programs, each with a header comment saying what it does
-```
-
-### `isa/`
-
-- `instructions.ts`: the 31 instructions as data: mnemonic, format (R / I / J), opcode, funct,
-  operand shape (`rd, rs, rt` / `rt, imm(rs)` / `label` ...), immediate kind (sign / zero
-  extended).
-- `registers.ts`: the 32 register names (`$zero` … `$ra`), numbers, `$0`–`$31` aliases.
-- `pseudo.ts`: `blt bgt ble bge` and their expansions (`slt $at …` + `bne` / `beq`).
-- `control.ts`: main control unit table (RegDst, ALUSrc, MemtoReg, RegWrite, MemRead, MemWrite,
-  Branch, Jump, ALUOp) and ALU control; used by both simulators and the schematics.
-- `memoryMap.ts`: `.text` / `.data` start addresses, memory size, start values of `$sp` / `$gp`.
-
-### `assembler/` (`assembler.ts` runs the stages)
-
-- `types.ts`: Token, Statement, AssemblerMessage, AssemblyResult.
-- `lexer.ts`: line → tokens (label, mnemonic, register, number, directive, comma, parens,
-  comment). Reused for syntax highlighting.
-- `parser.ts`: tokens → statements; checks operands against `isa/instructions.ts`.
-- `expand.ts`: pseudo-instructions → real instructions.
-- `symbols.ts`: **pass 1**: address counter per segment, symbol table, address per statement.
-- `encoder.ts`: **pass 2**: machine words and data bytes (branch offsets in words from PC + 4,
-  jump targets, range checks).
-- `assembler.ts`: runs every stage even after errors; returns the text image, data image,
-  source line ↔ address map and messages.
-
-### `simulator/`
-
-- `memory.ts`: byte-addressed, big-endian; alignment and range checks stop the run.
-- `decode.ts`: word → fields (opcode, rs, rt, rd, shamt, funct, imm, target) + instruction entry.
-- `alu.ts`: ALU operations with overflow detection; shared by both simulators.
-- `state.ts`: the one plain, copyable state object (PC, registers, memory, pipeline registers,
-  predictor, statistics) and its copy function. Any new hidden state goes here, or Step Back
-  breaks.
-- `singleCycle.ts`: `step()` runs one instruction and returns the wire values for the schematic.
-- `pipeline/types.ts`: IF/ID, ID/EX, EX/MEM, MEM/WB register types; pipeline settings.
-- `pipeline/hazards.ts`: forwarding unit and hazard detection (load-use, forwarding off).
-- `pipeline/predictor.ts`: not taken / taken / 1-bit / 2-bit prediction and the BTB.
-- `pipeline/pipeline.ts`: `step()` advances one clock cycle over the 5 stages, handles flushes,
-  records each cycle for the chart.
-- `history.ts`: ring buffer of states for Step Back.
-
-### `components/` and `utils/`
-
-- `Toolbar.tsx`: Assemble, mode switch, Step / Run / Reset / Step Back, Examples, panel toggles.
-- `CodeEditor.tsx`: editor with line numbers, highlighting, error marks, current-line markers.
-- `Messages.tsx`: assembler and runtime messages.
-- `PipelineSettings.tsx`: forwarding, branch resolution stage, prediction type.
-- `CycleChart.tsx`: instruction × cycle chart.
-- `schematic/parts.tsx`: shared SVG pieces (wire, mux, unit box, pipeline register).
-- `schematic/SingleCycleDatapath.tsx`, `schematic/PipelineDatapath.tsx`: the two schematics.
-- `RegistersPanel.tsx`, `MemoryPanel.tsx`, `StatsPanel.tsx`, `BtbPanel.tsx`: hidden by default.
-- `utils/highlight.ts`: lexer tokens → coloured spans.
-- `utils/examples.ts`: bundles `examples/*.asm` (`import.meta.glob` + `?raw`).
-- `utils/format.ts`: hex / binary formatting.
-- `index.css`: Tailwind import and the theme (colours, text size).
-
-### Build order
-
-`isa/instructions.ts` → `isa/registers.ts` → `isa/pseudo.ts` → `isa/memoryMap.ts` →
-`isa/control.ts` → the assembler, from `lexer.ts` onward.
+No reference assembler: the output is checked against the green sheet (`MIPS_Green_Sheet.pdf`).
 
 ## Working rules (set by the user)
 
 - Code is written **one file at a time**. Never add or change code in more than one file in a
-  single step.
+  single step. (A change that must touch two files is split into two steps.)
+- Propose the next small step; the user says "go ahead" / "next step" to continue.
 - Don't write tests unless asked.
-- All coding happens on the `dev` branch only. Never create other branches.
+- All coding happens on the `dev` branch only. Never create other branches. Commit / push only
+  when asked.
+- Keep this file and `TODO.md` up to date.
 
-## Technologies
+## Toolchain
 
-- **Vite+** (`vp` global CLI)
-- **React 19**
-- **TypeScript**
-- **Tailwind CSS v4**
+- **Vite+** (`vp` global CLI) with pnpm; `AGENTS.md` holds the generic Vite+ rules.
+  - `vp install`, `vp dev`, `vp run build` (`tsc -b && vp build`; plain `vp build` skips the
+    type check), `vp check` (Oxfmt + Oxlint, type-aware), `vp check --fix`.
+  - Run TS scripts with `vpx <file>`; don't add `tsx` / `ts-node`.
+- **React 19** with the React Compiler (Babel preset in `vite.config.ts`).
+- **TypeScript** (strict; `verbatimModuleSyntax`, `erasableSyntaxOnly`: no `enum`, use
+  `import type`, relative imports with the `.ts` / `.tsx` extension).
+- **Tailwind CSS v4** (`@tailwindcss/vite`), theme in `src/index.css`.
+- **Deploy**: `.github/workflows/deploy.yml` builds and deploys to GitHub Pages on every push to
+  `main` (`--base` = repo path). Pages is not enabled on the repo yet, so the workflow fails until
+  it is (see `TODO.md`).
 
-## Instruction set
+There are no test files. Checks so far were throw-away scripts (`vpx` in the session scratchpad)
+and a headless browser (Playwright, installed in the scratchpad, not in the project).
 
-- Reference: `MIPS_Green_Sheet.pdf` (Patterson & Hennessy, 4th ed.).
-- Supported: the left column of page 1, the core instruction set (31 instructions). No
-  floating-point instructions.
+## Conventions and gotchas
+
+- **Tailwind only generates classes written out in full in the source.** Never build class
+  names at runtime (`"stroke-x".replace(...)`); use literal maps (see `schematic/parts.tsx`
+  `STROKE` / `FILL`, `STAGE_CLASS` in `App.tsx` / `CycleChart.tsx`).
+- **React Compiler**: don't reassign a variable from a callback inside an effect (the page goes
+  blank); keep such state in a local object (`last.values = ...` in the Run loop).
+- Components files export only components (Fast Refresh); helpers go in `.ts` files
+  (e.g. `schematic/geometry.ts`).
+- All 32-bit values in the simulator are **unsigned** numbers (0 .. 2^32 - 1); use `| 0` for
+  the signed view.
+- One text size (`text-ui`, 13 px) and one set of colours (light + dark, `--c-*` custom
+  properties → `bg-panel`, `text-muted`, `bg-stage-ex`, `text-syntax-register`, ...).
+
+## Instruction set and assembler syntax
+
+- Supported: the left column of green sheet page 1 (31 instructions), no floating point.
   - R: `add addu sub subu and or nor slt sltu sll srl jr`
   - I: `addi addiu andi ori slti sltiu lui beq bne lw lbu lhu ll sw sb sh sc`
   - J: `j jal`
-- Memory is big-endian (green sheet, Data Alignment).
-- Pseudo-instructions: `blt`, `bgt`, `ble`, `bge`.
-- Directives: `.text`, `.data`, `.word`, `.half`, `.byte`.
-- Numbers: decimal (`42`, `-3`), hex (`0x1f`), binary (`0b101`).
-- Labels: a label definition must end with a colon (`loop:` or `loop :`, spaces allowed
-  before the colon); without it the word is read as a mnemonic. Labels go on their own line (the label then belongs to the next statement) or on the same line
-  as an instruction / directive.
-- Addresses: `.text` starts at `0x00000000`, `.data` at `0x00002000`; `$gp = 0x00002000`,
-  `$sp = 0x00003ffc`. Students won't rely on these values.
-- `jal`: `R[31] = PC + 8`, as on the green sheet. The assembler automatically puts a `nop`
-  (`sll $zero, $zero, 0` = `0x00000000`) after every `jal`, so `jr $ra` returns past it and
-  nothing useful is skipped. Pass 1 counts `jal` as 2 words.
-- Overflow on `add`, `addi`, `sub` does not stop the run: the result wraps around.
-- `ll` / `sc`: `ll` sets the link to its address; any store touching the linked word clears
-  it; `sc` stores and writes 1 only if the link is still set to its address, otherwise stores
-  nothing and writes 0; `sc` always clears the link.
-- `.text` is read-only: a store below `.data` is a runtime error.
-- `$ra` starts at 0 (like the other registers except `$sp` / `$gp`), so a `jr $ra` in main
-  jumps back to the first instruction and the program starts again (registers and memory are
-  not reset).
+- Pseudo-instructions: `blt bgt ble bge` → `slt $at, …` + `bne` / `beq` (2 words). No `nop`,
+  `li`, `move` for the user.
+- Directives: `.text`, `.data`, `.word` (numbers or labels), `.half`, `.byte`. `.word` / `.half`
+  are aligned automatically.
+- Numbers: decimal, `0x` hex, `0b` binary, optional sign. No octal (`010` = 10).
+- Labels end with a colon (`loop:` or `loop :`); several per line allowed; a label alone on a
+  line belongs to the next statement; labels at the end mark the end address. Labels are
+  case-sensitive and can't be instruction names; mnemonics / registers are case-insensitive.
+- Immediates: sign-extended -32768..32767; `andi` / `ori` / `lui` 0..65535; `shamt` 0..31.
+- Memory map: `.text` at `0x0000`, `.data` at `0x2000`, 16 KiB total; `$gp = 0x2000`,
+  `$sp = 0x3ffc`; all other registers start at 0. Big-endian.
+- `jal` writes `PC + 8` (green sheet); the assembler (`expand.ts`) puts a `nop`
+  (`0x00000000`) after every `jal`, so returning skips nothing.
+- Overflow on `add` / `addi` / `sub` wraps around (no trap).
+- `ll` / `sc`: `ll` sets the link; any store touching the linked word clears it; `sc` stores and
+  writes 1 only if the link is still set to its address, else stores nothing and writes 0; `sc`
+  always clears the link.
+- Program end: no syscalls; the run ends when the PC passes the last instruction. A `jr $ra` in
+  main jumps to 0 and the program starts again (registers / memory not reset).
+- Runtime errors (unaligned access, address outside memory, store into `.text`, invalid
+  instruction) stop the run with a message naming the instruction.
 
-## Runtime errors
+## Pipeline behaviour
 
-A misaligned access, an address outside memory or an invalid instruction stops the simulation
-with a message that names the instruction.
+- No delay slot: the hardware stalls / flushes, so both modes give the same final registers and
+  memory (checked on 7 programs × all 30 setting combinations).
+- Register file written in the first half of a cycle, read in the second (WB + ID same cycle is
+  fine).
+- Settings (UI, changing one restarts the program): forwarding on / off; `beq` / `bne` resolved
+  in ID, EX or MEM; prediction off / static not taken / static taken / 1-bit / 2-bit.
+- Hazards: load-use = 1 stall; branch in ID needing a value from EX (1 stall) or a load in MEM
+  (stall); forwarding off = wait in ID until the producer reaches WB.
+- Jumps (`j`, `jal`, `jr`) are always resolved in ID (1 bubble); `jr` may stall for its register.
+- Prediction off = static not taken. The BTB (16 entries, direct-mapped, `beq` / `bne` only)
+  gives the target in IF for taken / 1-bit / 2-bit; a miss fetches PC + 4. New 2-bit entries start
+  weakly in the direction seen. The BTB hit count includes wrong-path fetches.
+- The trace keeps the last 256 cycles (it is copied for every Step Back entry, ~0.5 ms).
+
+## Architecture
+
+```
+src/isa/         facts about MIPS (lookups only)
+src/assembler/   source text -> AssemblyResult        (pure TS, no React)
+src/simulator/   AssemblyResult -> running machine     (pure TS, no React)
+src/components/  React; App.tsx owns all state
+src/utils/       UI helpers
+examples/        .asm programs (empty so far)
+```
+
+### `isa/`
+
+- `instructions.ts`: `INSTRUCTIONS` (mnemonic, format, opcode, funct, operand shape, immediate
+  kind), `findByMnemonic`, `findByCode(opcode, funct)`.
+- `registers.ts`: `REGISTER_NAMES`, `REG` (zero, at, gp, sp, fp, ra), `registerNumber("$t0" | "$8")`.
+- `pseudo.ts`: `PSEUDO_INSTRUCTIONS` (expansions as data), `findPseudo`.
+- `memoryMap.ts`: `TEXT_BASE`, `DATA_BASE`, `MEMORY_SIZE`, `GP_INIT`, `SP_INIT`.
+- `control.ts`: `controlFor(mnemonic)` → RegDst, ALUSrc, ExtOp, **aluOp (the ALU operation
+  directly, no 2-bit ALUOp + ALU control)**, MemRead, MemWrite, memSize, MemtoReg (alu / mem /
+  pc+8 / sc), RegWrite, Branch (eq / ne), Jump (target / register), atomic (ll / sc).
+
+### `assembler/` (`assemble(source)` in `assembler.ts`)
+
+lex → parse → expand → pass 1 → pass 2; every stage runs even after errors; messages sorted by
+line; `ok` = no errors.
+
+- `types.ts`: Token, AssemblerMessage, Operand, Statement, SymbolInfo, AssemblyResult (`tokens`,
+  `statements`, `symbols`, `text` words, `data` bytes, `lineOf` address → line, `messages`).
+- `lexer.ts`: `lex`, `lexLine` (also used by syntax highlighting), `parseNumber`. Token `text`
+  is always the exact source slice.
+- `parser.ts`: `parse` → statements + `endLabels`; checks mnemonics, registers, operand shapes,
+  directives, labels. A bad line gives no statement but keeps its labels for the next one.
+- `expand.ts`: pseudo-instructions → real ones; `nop` after `jal`; `expandedFrom` marks them.
+- `symbols.ts`: `pass1` → addresses per statement + symbol table; segment errors, size limits.
+- `encoder.ts`: `pass2` → machine words / data bytes, range checks, undefined labels.
+- Known limitation: `Statement.labels` has no line per label, so `SymbolInfo.line` is the line of
+  the statement (not of a label alone on its line).
+
+### `simulator/`
+
+- `memory.ts`: one `Uint8Array` for the whole address space; `createMemory`, `load`, `store`,
+  `fetch`; throws `MemoryError`.
+- `decode.ts`: `decode(word)` (fields, `extImm`, `def`, `control`), `branchTarget`, `jumpTarget`,
+  `disassemble`.
+- `alu.ts`: `alu(op, a, b, shamt)` → result, zero, overflow.
+- `state.ts`: `MachineState` (pc, registers, memory, link, textEnd, halted, error, cycles,
+  instructions), `createState`, `copyState` (`structuredClone`), `writeRegister`. **Any new
+  hidden state must be in the state object, or Step Back breaks.**
+- `singleCycle.ts`: `step(state)` → `DatapathValues` (every wire of the datapath) or null.
+- `history.ts`: `History` ring buffer (1000 entries) for Step Back.
+- `pipeline/types.ts`: settings, `IfId` / `IdEx` / `ExMem` / `MemWb` (null = bubble), `BtbEntry`,
+  `CycleRecord` (stages, stall, flushed, forwardA / B, resolved), `PipelineState` (extends
+  MachineState), `BTB_SIZE`, `TRACE_LIMIT`.
+- `pipeline/hazards.ts`: `detectHazard`, `forwardEx`, `forwardId`, `forwardedValue`.
+- `pipeline/predictor.ts`: `createBtb`, `predict`, `updateBtb`, `counterMeaning`.
+- `pipeline/pipeline.ts`: `createPipelineState`, `step(state)` → `CycleRecord`. Order in a
+  cycle: WB, MEM, EX, ID (hazards), IF (BTB), then resolved branches / jumps oldest first (a wrong
+  prediction flushes younger instructions and redirects the PC).
+
+### UI
+
+- `App.tsx`: the live machine in a ref; React renders snapshots `{ now, before }` (panels
+  highlight what changed); `datapath` = last single-cycle `DatapathValues`; Run = `setInterval`
+  16 ms with a 12 ms budget per tick; mode / settings changes restart the program.
+  Layout: toolbar; pipeline settings bar (pipeline mode); editor + messages on the left (34%);
+  main area = single-cycle schematic, or pipeline schematic (top) + cycle chart (bottom); one
+  side column with tabs (Registers / Memory / Statistics / BTB), closed by default.
+- `components/`: `Toolbar`, `CodeEditor` (transparent textarea over the highlighted text, gutter
+  with stage-labelled markers), `Messages`, `PipelineSettings`, `CycleChart` (last 48 cycles,
+  stays scrolled to the newest), `RegistersPanel`, `MemoryPanel`, `StatsPanel`, `BtbPanel`.
+- `components/schematic/`: `parts.tsx` (SVG Wire, Dot, Unit, Alu, Mux, PipeRegister, ValueTag),
+  `geometry.ts` (mux connection points), `SingleCycleDatapath.tsx`, `PipelineDatapath.tsx`.
+- `utils/`: `format.ts` (hex, signed, unsigned, binary), `highlight.ts` (lexer → coloured
+  segments), `examples.ts` (empty: see `TODO.md`).
