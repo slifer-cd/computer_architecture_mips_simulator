@@ -14,8 +14,8 @@ assembled program, each with its own datapath schematic:
 Status: the assembler, both simulators, the UI (editor, messages, toolbar, both schematics,
 cycle chart, Registers / Memory / Statistics / BTB panels) and the examples work; the README,
 page title and favicon (`public/favicon.svg`) are done, and the site is live on GitHub Pages
-(https://slifer-cd.github.io/computer_architecture_mips_simulator/). Still to do: see `TODO.md`
-(tests later).
+(https://slifer-cd.github.io/computer_architecture_mips_simulator/); installable and offline
+(PWA); tests with `vp test`. Still to do: see `TODO.md`.
 
 No reference assembler: the output is checked against the green sheet (`MIPS_Green_Sheet.pdf`).
 
@@ -53,8 +53,28 @@ No reference assembler: the output is checked against the green sheet (`MIPS_Gre
   `vp run build` / `vp preview`, not in `vp dev`. Checked: Chrome reports no installability
   errors, and the built app reloads and runs with the network off.
 
-There are no test files. Checks so far were throw-away scripts (`vpx` in the session scratchpad)
-and a headless browser (Playwright, installed in the scratchpad, not in the project).
+## Tests
+
+`vp test` (Vitest, built into Vite+; import from `vite-plus/test`, no config needed). Test files
+sit next to the code as `*.test.ts`; about 0.5 s for all of them. Run `vp test` after changing
+the assembler or a simulator; when the user asks for a new feature, add tests only if asked.
+
+- `src/simulator/examples.test.ts`: every example assembles and gives what its header comment
+  says (results, stalls, CPI, wrong predictions per predictor, instruction count, lowest
+  `$sp`); and the pipeline in all 30 settings ends with the same registers, memory and
+  instruction count as single-cycle. **Change an example's header → change this test.**
+- `src/assembler/assembler.test.ts`: the word of every instruction (worked out by hand from the
+  green sheet formats, not copied from the assembler's output), pseudo-instructions, data
+  directives (big-endian, alignment), labels, `lineOf`, errors and immediate ranges.
+- `src/simulator/singleCycle.test.ts`: instruction behaviour (overflow wraps, signed / unsigned
+  compares, zero-extension, shifts, byte / half loads and stores, `ll` / `sc`, `jal` PC + 8),
+  program end, runtime errors.
+- `src/simulator/history.test.ts`: `History` ring buffer, `copyState` independence and sharing,
+  Step Back = a fresh run to the same cycle (pipeline past `TRACE_LIMIT`, and single-cycle).
+
+Checked that they catch bugs: removing MEM/WB forwarding fails 9 tests. UI checks are done by
+hand in a headless browser (Playwright, installed in the session scratchpad, not in the
+project).
 
 ## Conventions and gotchas
 
