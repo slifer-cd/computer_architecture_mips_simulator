@@ -6,6 +6,18 @@ import { Segmented } from "./Segmented.tsx";
 
 export type SimulationMode = "single" | "pipeline";
 
+/** Run speed: steps per second, or "max" (as many as the browser can show smoothly). */
+export type RunSpeed = 1 | 2 | 5 | 10 | 25 | "max";
+
+const SPEEDS: { value: RunSpeed; label: string }[] = [
+  { value: 1, label: "1 / s" },
+  { value: 2, label: "2 / s" },
+  { value: 5, label: "5 / s" },
+  { value: 10, label: "10 / s" },
+  { value: 25, label: "25 / s" },
+  { value: "max", label: "Max" },
+];
+
 /** A button that shows or hides a panel (Registers, Memory, Statistics, ...). */
 export interface PanelToggle {
   id: string;
@@ -25,6 +37,9 @@ interface Props {
   /** Reset is possible (a program is loaded). */
   canReset: boolean;
   running: boolean;
+  /** Run speed; can be changed while running. */
+  speed: RunSpeed;
+  onSpeedChange: (speed: RunSpeed) => void;
 
   mode: SimulationMode;
   onModeChange: (mode: SimulationMode) => void;
@@ -55,6 +70,24 @@ export function Toolbar(props: Props) {
       <Button onClick={props.onRunToggle} disabled={!running && !canStep}>
         {running ? "Stop" : "Run"}
       </Button>
+      <label className="flex items-center gap-1" title="Run speed (steps per second)">
+        <span className="text-muted">Speed</span>
+        <select
+          value={props.speed}
+          onChange={(event) =>
+            props.onSpeedChange(
+              event.target.value === "max" ? "max" : (Number(event.target.value) as RunSpeed),
+            )
+          }
+          className="rounded border border-border bg-panel px-1 py-0.5 enabled:cursor-pointer"
+        >
+          {SPEEDS.map((speed) => (
+            <option key={speed.value} value={speed.value}>
+              {speed.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <Button
         onClick={props.onStepBack}
         disabled={running || !props.canStepBack}

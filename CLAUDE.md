@@ -165,8 +165,10 @@ line; `ok` = no errors.
 ### UI
 
 - `App.tsx`: the live machine in a ref; React renders snapshots `{ now, before }` (panels
-  highlight what changed); `datapath` = last single-cycle `DatapathValues`; Run = `setInterval`
-  16 ms with a 12 ms budget per tick; mode / settings changes restart the program.
+  highlight what changed); `datapath` = last single-cycle `DatapathValues`; Run =
+  `setInterval`: at Speed "Max" 16 ms ticks with a 12 ms budget each, at 1 / 2 / 5 / 10 / 25
+  steps per second one step per tick (Speed menu next to Run, can change while running); mode /
+  settings changes restart the program.
   Layout: toolbar; pipeline settings bar (pipeline mode); editor + messages on the left
   (`clamp(22rem, 22vw, 26rem)`; the sample program keeps lines ≤ 30 characters so it fits);
   main area = single-cycle schematic, or in pipeline mode tabs **Datapath / Cycle chart** (one
@@ -174,10 +176,10 @@ line; `ok` = no errors.
   (Registers / Memory / Statistics / BTB), closed by default.
 - `components/`: `Toolbar`, `Segmented` (the one segmented button group: mode, branch stage,
   memory region / format), `CodeEditor` (transparent textarea over the highlighted text, gutter
-  with stage-labelled markers; `goToLine` through `ref`), `Messages` (click → line), `PipelineSettings`, `CycleChart` (the whole trace,
-  up to `TRACE_LIMIT` cycles; each row has cells only for its instruction's cycles, the rest is
-  one spanning cell; stays scrolled to the newest), `RegistersPanel`, `MemoryPanel`,
-  `StatsPanel`, `BtbPanel`.
+  with stage-labelled markers; `goToLine` through `ref`), `Messages` (click → line),
+  `PipelineSettings`, `CycleChart` (the whole trace, up to `TRACE_LIMIT` cycles; each row has
+  cells only for its instruction's cycles, the rest is one spanning cell; stays scrolled to the
+  newest), `RegistersPanel`, `MemoryPanel`, `StatsPanel`, `BtbPanel`.
 - `components/schematic/`: drawn like the figures of Patterson & Hennessy 6th ed., chapter 4
   (the slides are in `Patterson6e_MIPS_Ch04.pdf`, git-ignored, not redistributed).
   - `parts.tsx`: shared SVG pieces: Wire, Dot, Unit, Alu, Mux, OvalUnit, AndGate,

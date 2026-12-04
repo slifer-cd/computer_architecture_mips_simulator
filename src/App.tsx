@@ -19,7 +19,7 @@ import { RegistersPanel } from "./components/RegistersPanel.tsx";
 import { PipelineDatapath } from "./components/schematic/PipelineDatapath.tsx";
 import { SingleCycleDatapath } from "./components/schematic/SingleCycleDatapath.tsx";
 import { StatsPanel } from "./components/StatsPanel.tsx";
-import { Toolbar, type SimulationMode } from "./components/Toolbar.tsx";
+import { Toolbar, type RunSpeed, type SimulationMode } from "./components/Toolbar.tsx";
 import { History } from "./simulator/history.ts";
 import { createPipelineState, step as pipelineStep } from "./simulator/pipeline/pipeline.ts";
 import {
@@ -55,7 +55,8 @@ loop:   ble  $t1, $zero, done
 done:
 `;
 
-/** Time the Run loop may spend per tick, and the tick interval (ms). */
+/** Run at "max" speed: time the loop may spend per tick, and the tick interval (ms). At a
+ *  set speed, each tick runs one step. */
 const RUN_BUDGET_MS = 12;
 const RUN_INTERVAL_MS = 16;
 
@@ -113,6 +114,7 @@ export default function App() {
    *  Reset and Step Back. */
   const [datapath, setDatapath] = useState<DatapathValues | null>(null);
   const [running, setRunning] = useState(false);
+  const [speed, setSpeed] = useState<RunSpeed>("max");
   const [mode, setMode] = useState<SimulationMode>("single");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   /** The open side panel (one at a time, as tabs); null = side column closed. */
@@ -199,29 +201,34 @@ export default function App() {
     load(result);
   };
 
-  // Run: each tick runs as many steps as fit in the time budget, then shows the result once.
+  // Run: at "max" speed each tick runs as many steps as fit in the time budget, then shows the
+  // result once; at a set speed each tick runs one step. Changing the speed restarts the timer.
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => {
-      const live = machine.current;
-      if (!live) return;
-      const start = performance.now();
-      // A local object, not a reassigned variable: the React Compiler rejects reassigning
-      // effect variables from a callback
-      const last: { values: DatapathValues | null } = { values: null };
-      while (performance.now() - start < RUN_BUDGET_MS) {
-        // Checked before recording: a finished machine must not add a Step Back entry
-        if (live.halted || live.error) break;
-        history.record(live);
-        if (!advance(live, (values) => (last.values = values))) break;
-      }
-      const snapshot = copyState(live);
-      setView((previous) => ({ now: snapshot, before: previous?.now ?? null }));
-      if (last.values) setDatapath(last.values);
-      if (live.halted || live.error) setRunning(false);
-    }, RUN_INTERVAL_MS);
+    const max = speed === "max";
+    const id = setInterval(
+      () => {
+        const live = machine.current;
+        if (!live) return;
+        const start = performance.now();
+        // A local object, not a reassigned variable: the React Compiler rejects reassigning
+        // effect variables from a callback
+        const last: { values: DatapathValues | null } = { values: null };
+        do {
+          // Checked before recording: a finished machine must not add a Step Back entry
+          if (live.halted || live.error) break;
+          history.record(live);
+          if (!advance(live, (values) => (last.values = values))) break;
+        } while (max && performance.now() - start < RUN_BUDGET_MS);
+        const snapshot = copyState(live);
+        setView((previous) => ({ now: snapshot, before: previous?.now ?? null }));
+        if (last.values) setDatapath(last.values);
+        if (live.halted || live.error) setRunning(false);
+      },
+      max ? RUN_INTERVAL_MS : 1000 / speed,
+    );
     return () => clearInterval(id);
-  }, [running, history]);
+  }, [running, speed, history]);
 
   // What the panels show
   const lineOf = result?.lineOf;
@@ -273,6 +280,8 @@ export default function App() {
         canStepBack={!running && history.size > 0 && view !== null}
         canReset={result?.ok === true}
         running={running}
+        speed={speed}
+        onSpeedChange={setSpeed}
         mode={mode}
         onModeChange={handleModeChange}
         pipelineAvailable={true}

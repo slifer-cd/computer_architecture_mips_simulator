@@ -17,9 +17,9 @@
 - [ ] Schematic size: better since the narrower editor, `FONT` 14 and the Datapath / Cycle
       chart tabs (single-cycle ≈ 14 px, pipeline ≈ 10 px on a 1600 × 900 window). The pipeline
       drawing is still the smaller one (it is denser); options: zoom / pan, or hiding the editor.
-- [ ] Run speed setting (Run is always full speed). Pipeline Run is limited by copying the state
-      (with the 256-cycle trace) for Step Back (~0.5 ms per cycle); keep the trace outside the
-      copied state if it gets slow.
+- [ ] Run at Max speed in pipeline mode is limited by copying the state (with the 256-cycle
+      trace) for Step Back (~0.5 ms per cycle); keep the trace outside the copied state if it
+      gets slow.
 - [ ] `CycleRecord` only records forwarding into EX; forwarding into ID (branch comparator / `jr`)
       isn't shown in the chart or the pipeline schematic (its RD1 / RD2 tags show the register
       file values, before forwarding).
