@@ -179,13 +179,15 @@ line; `ok` = no errors.
 
 ### UI
 
-- `App.tsx`: the live machine in a ref; React renders snapshots `{ now, before }` (panels
+- `App.tsx`: starts with the `array-sum` example; the toolbar's **Examples** menu loads one into
+  the editor and assembles it (asks first if the editor's code was changed since the last load).
+  The live machine is in a ref; React renders snapshots `{ now, before }` (panels
   highlight what changed); `datapath` = last single-cycle `DatapathValues`; Run =
   `setInterval`: at Speed "Max" 16 ms ticks with a 12 ms budget each, at 1 / 2 / 5 / 10 / 25
   steps per second one step per tick (Speed menu next to Run, can change while running); mode /
   settings changes restart the program.
   Layout: toolbar; pipeline settings bar (pipeline mode); editor + messages on the left
-  (`clamp(22rem, 22vw, 26rem)`; the sample program keeps lines ≤ 30 characters so it fits;
+  (`clamp(22rem, 22vw, 26rem)`; the examples keep lines ≤ 30 characters so they fit;
   the toolbar's **Code** button hides the column, hidden with CSS so the editor keeps its
   state, and an Assemble with errors shows it again);
   main area = single-cycle schematic, or in pipeline mode tabs **Datapath / Cycle chart** (one
@@ -221,5 +223,6 @@ line; `ok` = no errors.
   - After changing a schematic, check it in a browser at the real size: labels collide easily
     (port names inside units, value tags next to units).
 - `utils/`: `format.ts` (hex, signed, unsigned, binary; the one `hex` used everywhere, also by
-  the simulator), `highlight.ts` (lexer → coloured segments), `examples.ts` (empty: see
-  `TODO.md`).
+  the simulator), `highlight.ts` (lexer → coloured segments), `examples.ts` (`EXAMPLES`:
+  `examples/*.asm` bundled with `import.meta.glob` + `?raw`, in teaching order, title = first
+  header comment line; `findExample`).

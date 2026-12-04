@@ -25,8 +25,17 @@ export interface PanelToggle {
   on: boolean;
 }
 
+/** An entry of the Examples menu. */
+export interface ExampleEntry {
+  id: string;
+  title: string;
+}
+
 interface Props {
   onAssemble: () => void;
+  examples: readonly ExampleEntry[];
+  /** Loads an example into the editor (App asks before replacing changed code). */
+  onLoadExample: (id: string) => void;
   onStep: () => void;
   onRunToggle: () => void;
   onStepBack: () => void;
@@ -61,6 +70,24 @@ export function Toolbar(props: Props) {
       <Button onClick={props.onAssemble} disabled={running} primary>
         Assemble
       </Button>
+      {/* A menu, not a setting: it shows "Examples…" again after a choice */}
+      <select
+        value=""
+        disabled={running || props.examples.length === 0}
+        onChange={(event) => props.onLoadExample(event.target.value)}
+        title="Load an example program"
+        aria-label="Examples"
+        className="rounded border border-border bg-panel px-1 py-0.5 enabled:cursor-pointer disabled:opacity-40"
+      >
+        <option value="" disabled>
+          Examples…
+        </option>
+        {props.examples.map((example) => (
+          <option key={example.id} value={example.id}>
+            {example.title}
+          </option>
+        ))}
+      </select>
 
       <Separator />
 

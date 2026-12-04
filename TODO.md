@@ -2,8 +2,6 @@
 
 ## Next
 
-- [ ] `src/utils/examples.ts`: bundle them with `import.meta.glob` + `?raw`.
-- [ ] Examples list in `Toolbar.tsx` + loading an example in `App.tsx`.
 - [ ] **Deploy**: turn on GitHub Pages (Settings → Pages → Source: GitHub Actions), merge
       `dev` into `main`, check that the workflow run succeeds and the page works.
 - [ ] Update `README.md` to describe what is built (it still says "planned").

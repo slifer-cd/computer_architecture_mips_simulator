@@ -31,29 +31,11 @@ import {
 } from "./simulator/pipeline/types.ts";
 import { step as singleStep, type DatapathValues } from "./simulator/singleCycle.ts";
 import { copyState, createState, type MachineState } from "./simulator/state.ts";
+import { EXAMPLES, findExample } from "./utils/examples.ts";
 import { hex } from "./utils/format.ts";
 
-// Kept narrow (≤ 30 characters a line) so it fits the editor without scrolling sideways.
-const SAMPLE = `# Sum of an array -> $t2
-        .data
-array:  .word 3, 4, -2, 10
-count:  .word 4
-
-        .text
-# $t0 = address of array
-main:   lui  $t0, 0
-        ori  $t0, $t0, 0x2000
-# $t1 = count, $t2 = sum
-        lw   $t1, 16($t0)
-        add  $t2, $zero, $zero
-loop:   ble  $t1, $zero, done
-        lw   $t3, 0($t0)
-        add  $t2, $t2, $t3
-        addi $t0, $t0, 4
-        addi $t1, $t1, -1
-        j    loop
-done:
-`;
+/** The program in the editor at start: the first example. */
+const START_CODE = findExample("array-sum")?.source ?? "";
 
 /** Run at "max" speed: time the loop may spend per tick, and the tick interval (ms). At a
  *  set speed, each tick runs one step. */
@@ -105,7 +87,10 @@ function advance(state: MachineState, onValues: (values: DatapathValues) => void
 }
 
 export default function App() {
-  const [code, setCode] = useState(SAMPLE);
+  const [code, setCode] = useState(START_CODE);
+  /** The code as last loaded (start or an example): loading another one asks first if the
+   *  editor holds something else. */
+  const [loadedCode, setLoadedCode] = useState(START_CODE);
   const [result, setResult] = useState<AssemblyResult | null>(null);
   /** The code that `result` was assembled from. */
   const [assembledCode, setAssembledCode] = useState("");
@@ -163,12 +148,28 @@ export default function App() {
     publish(true);
   };
 
-  const handleAssemble = () => {
-    const assembled = assemble(code);
+  /** Assembles `source` and loads it into a fresh machine. */
+  const assembleAndLoad = (source: string) => {
+    const assembled = assemble(source);
     if (!assembled.ok) setShowCode(true); // errors are listed under the editor
     setResult(assembled);
-    setAssembledCode(code);
+    setAssembledCode(source);
     load(assembled);
+  };
+
+  const handleAssemble = () => assembleAndLoad(code);
+
+  /** Puts an example in the editor and assembles it; asks first if the code was changed. */
+  const handleLoadExample = (id: string) => {
+    const example = findExample(id);
+    if (!example) return;
+    const changed = code !== loadedCode && code.trim() !== "";
+    if (changed && !window.confirm(`Replace your code with the example "${example.title}"?`)) {
+      return;
+    }
+    setCode(example.source);
+    setLoadedCode(example.source);
+    assembleAndLoad(example.source);
   };
 
   const handleStep = () => {
@@ -275,6 +276,8 @@ export default function App() {
     <div className="flex h-full flex-col">
       <Toolbar
         onAssemble={handleAssemble}
+        examples={EXAMPLES}
+        onLoadExample={handleLoadExample}
         onStep={handleStep}
         onRunToggle={() => setRunning((r) => !r)}
         onStepBack={handleStepBack}
