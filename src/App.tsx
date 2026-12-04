@@ -33,16 +33,19 @@ import { step as singleStep, type DatapathValues } from "./simulator/singleCycle
 import { copyState, createState, type MachineState } from "./simulator/state.ts";
 import { hex } from "./utils/format.ts";
 
-const SAMPLE = `# Sum of an array
+// Kept narrow (≤ 30 characters a line) so it fits the editor without scrolling sideways.
+const SAMPLE = `# Sum of an array -> $t2
         .data
 array:  .word 3, 4, -2, 10
 count:  .word 4
 
         .text
+# $t0 = address of array
 main:   lui  $t0, 0
-        ori  $t0, $t0, 0x2000   # $t0 = address of array
-        lw   $t1, 16($t0)       # $t1 = count
-        add  $t2, $zero, $zero  # $t2 = sum
+        ori  $t0, $t0, 0x2000
+# $t1 = count, $t2 = sum
+        lw   $t1, 16($t0)
+        add  $t2, $zero, $zero
 loop:   ble  $t1, $zero, done
         lw   $t3, 0($t0)
         add  $t2, $t2, $t3
@@ -282,7 +285,7 @@ export default function App() {
       )}
 
       <div className="flex min-h-0 grow">
-        <div className="flex w-[clamp(17rem,22vw,26rem)] shrink-0 flex-col border-r border-border">
+        <div className="flex w-[clamp(22rem,22vw,26rem)] shrink-0 flex-col border-r border-border">
           <div className="min-h-0 grow">
             <CodeEditor
               ref={editor}

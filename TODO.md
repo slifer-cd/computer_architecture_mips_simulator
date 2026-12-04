@@ -17,16 +17,12 @@
 - [ ] Schematic size: better since the narrower editor, `FONT` 14 and the Datapath / Cycle
       chart tabs (single-cycle ≈ 14 px, pipeline ≈ 10 px on a 1600 × 900 window). The pipeline
       drawing is still the smaller one (it is denser); options: zoom / pan, or hiding the editor.
-- [ ] The narrower editor cuts long comment lines (the sample's `# $t0 = …`); widen the clamp
-      or shorten the sample's comments.
 - [ ] Run speed setting (Run is always full speed). Pipeline Run is limited by copying the state
       (with the 256-cycle trace) for Step Back (~0.5 ms per cycle); keep the trace outside the
       copied state if it gets slow.
 - [ ] `CycleRecord` only records forwarding into EX; forwarding into ID (branch comparator / `jr`)
       isn't shown in the chart or the pipeline schematic (its RD1 / RD2 tags show the register
       file values, before forwarding).
-- [ ] `assembler/types.ts`: `labels` as `{ name, line }[]` so `SymbolInfo.line` is right for a
-      label alone on its line.
 - [ ] Pre-commit hook (`vp config` + `staged` in `vite.config.ts`, as in the PIC project).
 
 ## Open questions

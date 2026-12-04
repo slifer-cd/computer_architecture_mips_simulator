@@ -138,8 +138,8 @@ line; `ok` = no errors.
 - `expand.ts`: pseudo-instructions → real ones; `nop` after `jal`; `expandedFrom` marks them.
 - `symbols.ts`: `pass1` → addresses per statement + symbol table; segment errors, size limits.
 - `encoder.ts`: `pass2` → machine words / data bytes, range checks, undefined labels.
-- Known limitation: `Statement.labels` has no line per label, so `SymbolInfo.line` is the line of
-  the statement (not of a label alone on its line).
+- Labels are `LabelDef { name, line }`: each keeps the line it is written on, so
+  `SymbolInfo.line` is right for a label alone on its line and for end labels.
 
 ### `simulator/`
 
@@ -168,8 +168,9 @@ line; `ok` = no errors.
   highlight what changed); `datapath` = last single-cycle `DatapathValues`; Run = `setInterval`
   16 ms with a 12 ms budget per tick; mode / settings changes restart the program.
   Layout: toolbar; pipeline settings bar (pipeline mode); editor + messages on the left
-  (`clamp(17rem, 22vw, 26rem)`); main area = single-cycle schematic, or in pipeline mode tabs
-  **Datapath / Cycle chart** (one at a time, full height); one side column with tabs
+  (`clamp(22rem, 22vw, 26rem)`; the sample program keeps lines ≤ 30 characters so it fits);
+  main area = single-cycle schematic, or in pipeline mode tabs **Datapath / Cycle chart** (one
+  at a time, full height); one side column with tabs
   (Registers / Memory / Statistics / BTB), closed by default.
 - `components/`: `Toolbar`, `Segmented` (the one segmented button group: mode, branch stage,
   memory region / format), `CodeEditor` (transparent textarea over the highlighted text, gutter
