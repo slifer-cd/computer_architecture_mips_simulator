@@ -46,6 +46,12 @@ No reference assembler: the output is checked against the green sheet (`MIPS_Gre
 - **Deploy**: `.github/workflows/deploy.yml` builds and deploys to GitHub Pages on every push to
   `main` (`--base` = repo path). Pages is enabled (source: GitHub Actions). Release = merge
   `dev` into `main` and push; check the workflow run with `gh run list`.
+- **Installable / offline (PWA)**: `vite-plugin-pwa` in `vite.config.ts` (`pwaOptions`) makes
+  `manifest.webmanifest` (icons `public/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
+  rendered from `favicon.svg`) and a Workbox service worker that precaches every built file;
+  `registerType: "autoUpdate"` (a new version is used from the next start). Only active in
+  `vp run build` / `vp preview`, not in `vp dev`. Checked: Chrome reports no installability
+  errors, and the built app reloads and runs with the network off.
 
 There are no test files. Checks so far were throw-away scripts (`vpx` in the session scratchpad)
 and a headless browser (Playwright, installed in the scratchpad, not in the project).

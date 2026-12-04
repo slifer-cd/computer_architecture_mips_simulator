@@ -7,6 +7,9 @@ shows how the data flows.
 
 **Live:** https://slifer-cd.github.io/computer_architecture_mips_simulator/
 
+It can be installed as a desktop app (Chrome / Edge: the **Install** button in the address
+bar) and then works offline; it updates itself when a new version is deployed.
+
 ## Features
 
 **Assembler**
