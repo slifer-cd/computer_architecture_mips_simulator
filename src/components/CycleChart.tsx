@@ -4,8 +4,8 @@
 // - Stall: the instruction held in ID is drawn striped, with the reason in its tooltip.
 // - Flush: the cell where a wrong-path instruction is removed is red and crossed out; its row
 //   is greyed.
-// - Forwarding: an EX cell that received a forwarded value shows an arrow (tooltip: from
-//   EX/MEM or MEM/WB).
+// - Forwarding: an EX cell (ALU inputs) or an ID cell (jr / branch compared in ID) that
+//   received a forwarded value shows an arrow (tooltip: which operand, from EX/MEM or MEM/WB).
 // - Branch / jump resolution: the cell shows ✓ (predicted right) or ✗ (mispredicted).
 //
 // Every cycle the simulator keeps (the last TRACE_LIMIT) is drawn; the view keeps scrolled to
@@ -69,15 +69,22 @@ export function CycleChart({ trace, instructions, lineOf }: Props) {
       if (id === null) continue;
       const flushed = record.flushed.includes(id);
       if (flushed) flushedIds.add(id);
+      // Forwarded values: into EX (ALU inputs) or into ID (jr / branch compared in ID)
+      const [a, b] =
+        stage === "EX"
+          ? [record.forwardA, record.forwardB]
+          : stage === "ID"
+            ? [record.forwardIdA, record.forwardIdB]
+            : ["none", "none"];
       const forwards = [
-        record.forwardA !== "none" ? `rs from ${record.forwardA}` : null,
-        record.forwardB !== "none" ? `rt from ${record.forwardB}` : null,
+        a !== "none" ? `rs from ${a}` : null,
+        b !== "none" ? `rt from ${b}` : null,
       ].filter(Boolean);
       const cell: Cell = {
         stage,
         stall: stage === "ID" && record.stall ? record.stall.reason : null,
         flushed,
-        forward: stage === "EX" && forwards.length > 0 ? `forwarded: ${forwards.join(", ")}` : null,
+        forward: forwards.length > 0 ? `forwarded: ${forwards.join(", ")}` : null,
         resolved:
           record.resolved?.id === id
             ? { taken: record.resolved.taken, mispredicted: record.resolved.mispredicted }

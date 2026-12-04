@@ -154,8 +154,8 @@ line; `ok` = no errors.
 - `singleCycle.ts`: `step(state)` → `DatapathValues` (every wire of the datapath) or null.
 - `history.ts`: `History` ring buffer (1000 entries) for Step Back.
 - `pipeline/types.ts`: settings, `IfId` / `IdEx` / `ExMem` / `MemWb` (null = bubble), `BtbEntry`,
-  `CycleRecord` (stages, stall, flushed, forwardA / B, resolved), `PipelineState` (extends
-  MachineState), `BTB_SIZE`, `TRACE_LIMIT`.
+  `CycleRecord` (stages, stall, flushed, forwardA / B into EX, forwardIdA / B into ID,
+  resolved), `PipelineState` (extends MachineState), `BTB_SIZE`, `TRACE_LIMIT`.
 - `pipeline/hazards.ts`: `detectHazard`, `forwardEx`, `forwardId`, `forwardedValue`.
 - `pipeline/predictor.ts`: `createBtb`, `predict`, `updateBtb`, `counterMeaning`.
 - `pipeline/pipeline.ts`: `createPipelineState`, `step(state)` → `CycleRecord`. Order in a
@@ -194,7 +194,8 @@ line; `ok` = no errors.
     ALUOp shows `funct` for R-format (the ALU control decodes it), else the operation.
   - `PipelineDatapath.tsx`: book figure 4.65 ("Example: Branch Taken", slide 88) with the port
     names / control fields of 4.51 (slide 69): hazard detection unit (PCWrite, IF/IDWrite,
-    control mux → bubble), forwarding unit + 00 / 01 / 10 muxes, RegDst mux in EX. The branch
+    control mux → bubble), forwarding unit + 00 / 01 / 10 muxes, RegDst mux in EX, the
+    EX/MEM → ID forwarding path (into "=" and onto the `jr` input). The branch
     hardware follows the setting: "=" + adder in ID, or adder in EX with Branch AND Zero in EX /
     MEM. PC mux: PC + 4, BTB target, target from ID (branch / `j` / `jr` mux), redirect from EX /
     MEM. Values shown are those latched at the end of the cycle; WB shows what MEM/WB will

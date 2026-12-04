@@ -91,6 +91,8 @@ export function step(state: PipelineState): CycleRecord | null {
     flushed: [],
     forwardA: "none",
     forwardB: "none",
+    forwardIdA: "none",
+    forwardIdB: "none",
     resolved: null,
   };
   /** Oldest first. */
@@ -201,6 +203,11 @@ export function step(state: PipelineState): CycleRecord | null {
       const a = forwardedValue(forwarding.forwardA, readData1, exMem, null);
       const b = forwardedValue(forwarding.forwardB, readData2, exMem, null);
 
+      // Recorded only for the operands ID uses: rs of jr, rs and rt of a branch compared here
+      const branchInId = control.branch !== "none" && settings.branchStage === "ID";
+      if (control.jump === "register" || branchInId) record.forwardIdA = forwarding.forwardA;
+      if (branchInId) record.forwardIdB = forwarding.forwardB;
+
       if (control.jump !== "none") {
         resolutions.push({
           stage: "ID",
@@ -209,7 +216,7 @@ export function step(state: PipelineState): CycleRecord | null {
           target: control.jump === "target" ? jumpTarget(decoded, ifId.pc) : a,
           conditional: false,
         });
-      } else if (control.branch !== "none" && settings.branchStage === "ID") {
+      } else if (branchInId) {
         resolutions.push({
           stage: "ID",
           instruction: ifId,

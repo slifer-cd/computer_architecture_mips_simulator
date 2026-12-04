@@ -108,10 +108,14 @@ export interface CycleRecord {
   stall: { stage: Stage; reason: "load-use" | "data" | "branch-data" } | null;
   /** Instructions removed this cycle (wrong path after a mispredicted branch / jump). */
   flushed: number[];
-  /** Forwarding into the ALU inputs (EX), and into the branch comparator when branches resolve
-   *  in ID. */
+  /** Forwarding into the ALU inputs (EX instruction). */
   forwardA: ForwardSource;
   forwardB: ForwardSource;
+  /** Forwarding into ID (ID instruction): rs / rt of jr or of a branch compared in ID; always
+   *  from EX/MEM (the register file is written before ID reads it). "none" when ID doesn't use
+   *  the value. */
+  forwardIdA: ForwardSource;
+  forwardIdB: ForwardSource;
   /** The branch / jump resolved this cycle, if any. */
   resolved: { id: number; taken: boolean; mispredicted: boolean } | null;
 }

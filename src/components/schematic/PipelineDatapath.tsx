@@ -125,7 +125,10 @@ const RD1: Point = [REGS.x + REGS.width, 338];
 const RD2: Point = [REGS.x + REGS.width, 448];
 const EXTEND: Oval = { cx: 540, cy: 580, rx: 36, ry: 22 };
 const JUMP = { x: 490, y: 610, width: 112, height: 28 };
-const TARGET_MUX: MuxBox = { x: 740, y: 250, height: 90, inputs: 3 };
+const TARGET_MUX: MuxBox = { x: 740, y: 230, height: 90, inputs: 3 };
+/** Forwarding EX/MEM → ID: up along FWD_ID_X, into "=" and onto the jr input at FWD_ID_JR_Y. */
+const FWD_ID_X = 745;
+const FWD_ID_JR_Y = 328;
 const ADD_ID = { x: 685, y: muxInput(TARGET_MUX, 0)[1] - 32, width: 40, height: 64 };
 const SHIFT_ID: Oval = { cx: 650, cy: ADD_ID.y + 48, rx: 20, ry: 14 };
 const EQUAL: Oval = { cx: 700, cy: 393, rx: 13, ry: 17 };
@@ -228,6 +231,12 @@ export function PipelineDatapath({ state }: Props) {
   const forwarding = fwdA !== "none" || fwdB !== "none";
   const fromExMem = fwdA === "EX/MEM" || fwdB === "EX/MEM";
   const fromMemWb = fwdA === "MEM/WB" || fwdB === "MEM/WB";
+  // Forwarding into ID (always from EX/MEM): the comparator of a branch resolved in ID, or jr
+  const fwdIdA = record?.forwardIdA ?? "none";
+  const fwdIdB = record?.forwardIdB ?? "none";
+  const idForwarding = fwdIdA !== "none" || fwdIdB !== "none";
+  const jrForward = fwdIdA !== "none" && idEx?.control.jump === "register";
+  const compareForward = idForwarding && !jrForward;
 
   // Branches and jumps: which stage resolved one this cycle, and whether it redirected the PC
   const resolved = record?.resolved ?? null;
@@ -1487,6 +1496,32 @@ export function PipelineDatapath({ state }: Props) {
         bus
       />
 
+      {/* EX/MEM → ID: the comparator (branches resolved in ID) and jr */}
+      <Wire
+        points={[
+          [842, FWD_EX_MEM_Y],
+          [FWD_ID_X, FWD_EX_MEM_Y],
+          [FWD_ID_X, idBranch ? EQUAL.cy : FWD_ID_JR_Y],
+          ...(idBranch ? [[EQUAL.cx + EQUAL.rx, EQUAL.cy] as const] : []),
+        ]}
+        look={idBranch ? (compareForward ? "forward" : "idle") : jrForward ? "forward" : "idle"}
+        arrow={idBranch}
+        bus
+        title={idBranch ? "Forward EX/MEM → ID (branch comparator)" : "Forward EX/MEM → ID (jr)"}
+      />
+      <Dot at={[842, FWD_EX_MEM_Y]} look={idForwarding ? "forward" : "idle"} />
+      <Wire
+        points={[
+          [FWD_ID_X, idBranch ? EQUAL.cy : FWD_ID_JR_Y],
+          [FWD_ID_X, FWD_ID_JR_Y],
+          [731, FWD_ID_JR_Y],
+        ]}
+        look={jrForward ? "forward" : "idle"}
+        bus
+        title="Forward EX/MEM → ID (jr)"
+      />
+      {idBranch && <Dot at={[FWD_ID_X, EQUAL.cy]} look={idForwarding ? "forward" : "idle"} />}
+
       {/* ── Values latched in the pipeline registers (drawn last, on top) ──────────────── */}
       {state && (
         <ValueTag at={[PC.x + PC.width / 2, PC.y + PC.height + 16]} text={hex(state.pc, 4)} />
@@ -1510,6 +1545,15 @@ export function PipelineDatapath({ state }: Props) {
         <ValueTag
           at={[1000, WB_DATA_Y]}
           text={`${reg(memWb.writeRegister)} ← ${hex(memWb.writeData)}`}
+        />
+      )}
+      {idForwarding && memWb?.writeData != null && (
+        <ValueTag
+          at={[FWD_ID_X - 2, 520]}
+          text={`→ ID ${hex(memWb.writeData)}`}
+          anchor="end"
+          look="forward"
+          title={`Forwarded into ID from EX/MEM: ${[fwdIdA !== "none" ? "rs" : "", fwdIdB !== "none" ? "rt" : ""].filter(Boolean).join(", ")}`}
         />
       )}
       {forwarding && (

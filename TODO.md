@@ -20,9 +20,6 @@
 - [ ] Run at Max speed in pipeline mode is limited by copying the state (with the 256-cycle
       trace) for Step Back (~0.5 ms per cycle); keep the trace outside the copied state if it
       gets slow.
-- [ ] `CycleRecord` only records forwarding into EX; forwarding into ID (branch comparator / `jr`)
-      isn't shown in the chart or the pipeline schematic (its RD1 / RD2 tags show the register
-      file values, before forwarding).
 - [ ] Pre-commit hook (`vp config` + `staged` in `vite.config.ts`, as in the PIC project).
 
 ## Open questions
