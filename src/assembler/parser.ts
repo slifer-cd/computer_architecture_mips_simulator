@@ -9,12 +9,12 @@ import { findByMnemonic, type OperandShape } from "../isa/instructions.ts";
 import { findPseudo } from "../isa/pseudo.ts";
 import { registerNumber } from "../isa/registers.ts";
 import { parseNumber } from "./lexer.ts";
-import type { AssemblerMessage, Operand, Statement, Token } from "./types.ts";
+import type { AssemblerMessage, LabelDef, Operand, Statement, Token } from "./types.ts";
 
 export interface ParseResult {
   statements: Statement[];
   /** Labels after the last statement: they mark the end address of their segment. */
-  endLabels: string[];
+  endLabels: LabelDef[];
   messages: AssemblerMessage[];
 }
 
@@ -52,7 +52,7 @@ export function parse(lines: Token[][]): ParseResult {
   /** Label name -> line where it is defined. */
   const defined = new Map<string, number>();
   /** Labels waiting for the next statement. */
-  let pending: string[] = [];
+  let pending: LabelDef[] = [];
 
   const error = (line: number, text: string) => {
     messages.push({ line, severity: "error", text });
@@ -73,7 +73,7 @@ export function parse(lines: Token[][]): ParseResult {
         error(line, `Label '${name}' is already defined on line ${defined.get(name)}`);
       } else {
         defined.set(name, line);
-        pending.push(name);
+        pending.push({ name, line });
       }
     }
     if (i === tokens.length) continue; // only labels: they belong to the next statement

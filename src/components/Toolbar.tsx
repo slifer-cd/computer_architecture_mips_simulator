@@ -2,8 +2,21 @@
 // status text. It holds no state; App decides what is enabled.
 
 import type { ReactNode } from "react";
+import { Segmented } from "./Segmented.tsx";
 
 export type SimulationMode = "single" | "pipeline";
+
+/** Run speed: steps per second, or "max" (as many as the browser can show smoothly). */
+export type RunSpeed = 1 | 2 | 5 | 10 | 25 | "max";
+
+const SPEEDS: { value: RunSpeed; label: string }[] = [
+  { value: 1, label: "1 / s" },
+  { value: 2, label: "2 / s" },
+  { value: 5, label: "5 / s" },
+  { value: 10, label: "10 / s" },
+  { value: 25, label: "25 / s" },
+  { value: "max", label: "Max" },
+];
 
 /** A button that shows or hides a panel (Registers, Memory, Statistics, ...). */
 export interface PanelToggle {
@@ -12,8 +25,17 @@ export interface PanelToggle {
   on: boolean;
 }
 
+/** An entry of the Examples menu. */
+export interface ExampleEntry {
+  id: string;
+  title: string;
+}
+
 interface Props {
   onAssemble: () => void;
+  examples: readonly ExampleEntry[];
+  /** Loads an example into the editor (App asks before replacing changed code). */
+  onLoadExample: (id: string) => void;
   onStep: () => void;
   onRunToggle: () => void;
   onStepBack: () => void;
@@ -24,6 +46,9 @@ interface Props {
   /** Reset is possible (a program is loaded). */
   canReset: boolean;
   running: boolean;
+  /** Run speed; can be changed while running. */
+  speed: RunSpeed;
+  onSpeedChange: (speed: RunSpeed) => void;
 
   mode: SimulationMode;
   onModeChange: (mode: SimulationMode) => void;
@@ -45,6 +70,24 @@ export function Toolbar(props: Props) {
       <Button onClick={props.onAssemble} disabled={running} primary>
         Assemble
       </Button>
+      {/* A menu, not a setting: it shows "Examples…" again after a choice */}
+      <select
+        value=""
+        disabled={running || props.examples.length === 0}
+        onChange={(event) => props.onLoadExample(event.target.value)}
+        title="Load an example program"
+        aria-label="Examples"
+        className="rounded border border-border bg-panel px-1 py-0.5 enabled:cursor-pointer disabled:opacity-40"
+      >
+        <option value="" disabled>
+          Examples…
+        </option>
+        {props.examples.map((example) => (
+          <option key={example.id} value={example.id}>
+            {example.title}
+          </option>
+        ))}
+      </select>
 
       <Separator />
 
@@ -54,6 +97,24 @@ export function Toolbar(props: Props) {
       <Button onClick={props.onRunToggle} disabled={!running && !canStep}>
         {running ? "Stop" : "Run"}
       </Button>
+      <label className="flex items-center gap-1" title="Run speed (steps per second)">
+        <span className="text-muted">Speed</span>
+        <select
+          value={props.speed}
+          onChange={(event) =>
+            props.onSpeedChange(
+              event.target.value === "max" ? "max" : (Number(event.target.value) as RunSpeed),
+            )
+          }
+          className="rounded border border-border bg-panel px-1 py-0.5 enabled:cursor-pointer"
+        >
+          {SPEEDS.map((speed) => (
+            <option key={speed.value} value={speed.value}>
+              {speed.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <Button
         onClick={props.onStepBack}
         disabled={running || !props.canStepBack}
@@ -71,20 +132,17 @@ export function Toolbar(props: Props) {
 
       <Separator />
 
-      <div className="flex overflow-hidden rounded border border-border" role="group">
-        <ModeButton
-          label="Single-cycle"
-          active={props.mode === "single"}
-          disabled={running}
-          onClick={() => props.onModeChange("single")}
-        />
-        <ModeButton
-          label="Pipeline"
-          active={props.mode === "pipeline"}
-          disabled={running || !props.pipelineAvailable}
-          onClick={() => props.onModeChange("pipeline")}
-        />
-      </div>
+      <Segmented
+        label="Simulation mode"
+        options={[
+          { value: "single", label: "Single-cycle" },
+          { value: "pipeline", label: "Pipeline", disabled: !props.pipelineAvailable },
+        ]}
+        value={props.mode}
+        onChange={props.onModeChange}
+        disabled={running}
+        tall
+      />
 
       {props.toggles.length > 0 && <Separator />}
       {props.toggles.map((toggle) => (
@@ -130,27 +188,6 @@ function Button({ onClick, disabled, primary, pressed, title, children }: Button
       className={`rounded border px-2 py-0.5 enabled:cursor-pointer disabled:opacity-40 ${look}`}
     >
       {children}
-    </button>
-  );
-}
-
-function ModeButton(props: {
-  label: string;
-  active: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={props.onClick}
-      disabled={props.disabled}
-      aria-pressed={props.active}
-      className={`px-2 py-0.5 enabled:cursor-pointer disabled:opacity-40 ${
-        props.active ? "bg-accent text-white" : "bg-panel enabled:hover:bg-accent-soft"
-      }`}
-    >
-      {props.label}
     </button>
   );
 }

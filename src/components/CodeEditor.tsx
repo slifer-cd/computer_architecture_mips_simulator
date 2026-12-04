@@ -11,8 +11,9 @@
 //   characters stop lining up.
 // - Line backgrounds (current line, errors) are drawn in the highlighted layer, so they show
 //   through the transparent textarea.
+// - The parent can call `goToLine` through `ref` (e.g. when a message is clicked).
 
-import type { KeyboardEvent } from "react";
+import { useImperativeHandle, useRef, type KeyboardEvent, type Ref } from "react";
 import type { AssemblerMessage } from "../assembler/types.ts";
 import { highlight } from "../utils/highlight.ts";
 
@@ -25,6 +26,12 @@ export interface LineMarker {
   className: string;
 }
 
+/** What the parent can do through `ref`. */
+export interface CodeEditorHandle {
+  /** Focuses the editor, selects line `line` (1-based) and scrolls it into view. */
+  goToLine: (line: number) => void;
+}
+
 interface Props {
   value: string;
   onChange: (value: string) => void;
@@ -33,13 +40,32 @@ interface Props {
   /** Lines being executed. */
   markers: LineMarker[];
   readOnly?: boolean;
+  ref?: Ref<CodeEditorHandle>;
 }
 
 /** Height of one line; the same in the gutter, the highlighted layer and the textarea. */
 const LINE = "h-[1.5em]";
 
-export function CodeEditor({ value, onChange, messages, markers, readOnly = false }: Props) {
+export function CodeEditor({ value, onChange, messages, markers, readOnly = false, ref }: Props) {
   const lines = highlight(value);
+  const scroller = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    goToLine(line: number) {
+      const textarea = area.current;
+      if (!textarea) return;
+      const texts = textarea.value.split("\n");
+      const index = Math.min(Math.max(line, 1), texts.length) - 1;
+      const start = texts.slice(0, index).reduce((sum, text) => sum + text.length + 1, 0);
+      textarea.focus({ preventScroll: true });
+      textarea.setSelectionRange(start, start + texts[index].length);
+      // The textarea never scrolls itself: scroll the outer box to the line in the other layer
+      layer.current?.children[index]?.scrollIntoView({ block: "center" });
+      if (scroller.current) scroller.current.scrollLeft = 0;
+    },
+  }));
 
   const messagesAt = new Map<number, AssemblerMessage[]>();
   for (const message of messages) {
@@ -60,7 +86,10 @@ export function CodeEditor({ value, onChange, messages, markers, readOnly = fals
   };
 
   return (
-    <div className="h-full overflow-auto bg-panel font-mono text-ui leading-[1.5] [tab-size:4]">
+    <div
+      ref={scroller}
+      className="h-full overflow-auto bg-panel font-mono text-ui leading-[1.5] [tab-size:4]"
+    >
       <div className="flex min-h-full min-w-max">
         {/* Gutter: markers, message mark, line number */}
         <div className="sticky left-0 z-10 shrink-0 border-r border-border bg-panel py-1 text-muted select-none">
@@ -80,14 +109,13 @@ export function CodeEditor({ value, onChange, messages, markers, readOnly = fals
                     </span>
                   ) : null,
                 )}
-                {lineMessages && (
-                  <span
-                    className={hasError ? "text-error" : "text-warning"}
-                    title={lineMessages.map((m) => m.text).join("\n")}
-                  >
-                    ●
-                  </span>
-                )}
+                {/* Always there (empty without a message), so the gutter never changes width */}
+                <span
+                  className={`w-[1ch] text-center ${hasError ? "text-error" : "text-warning"}`}
+                  title={lineMessages?.map((m) => m.text).join("\n")}
+                >
+                  {lineMessages ? "●" : ""}
+                </span>
                 <span className="min-w-[3ch] text-right">{line}</span>
               </div>
             );
@@ -96,7 +124,7 @@ export function CodeEditor({ value, onChange, messages, markers, readOnly = fals
 
         {/* Code: highlighted layer behind, textarea on top */}
         <div className="relative grow">
-          <div aria-hidden className="py-1 whitespace-pre">
+          <div ref={layer} aria-hidden className="py-1 whitespace-pre">
             {lines.map((segments, i) => {
               const line = i + 1;
               const lineMessages = messagesAt.get(line);
@@ -122,6 +150,7 @@ export function CodeEditor({ value, onChange, messages, markers, readOnly = fals
           </div>
 
           <textarea
+            ref={area}
             value={value}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}

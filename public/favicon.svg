@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The ALU symbol of the schematics, on the app's accent blue -->
+  <rect width="32" height="32" rx="7" fill="#2563eb" />
+  <path d="M9 4 L24 11 L24 21 L9 28 L9 19 L13.5 16 L9 13 Z" fill="#ffffff" />
+</svg>

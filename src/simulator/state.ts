@@ -56,9 +56,25 @@ export function createState(program: AssemblyResult): MachineState {
   };
 }
 
-/** A deep copy (registers and memory included). Works for the pipeline's extended state too. */
+/** Arrays whose items never change once added: the pipeline's trace (pipeline/types.ts). The
+ *  simulator only appends items and drops old ones, so a copy gets its own array but shares the
+ *  items. Cloning the 256 cycle records on every step was ~99% of the cost of a step with Step
+ *  Back (~0.4 ms). Keep it that way: never change a trace item after adding it. */
+const SHARED_ITEM_ARRAYS = new Set(["trace", "traceInstructions"]);
+
+/** A copy that later steps can't change: a deep copy (registers and memory included), except the
+ *  items of SHARED_ITEM_ARRAYS. Works for the pipeline's extended state too. */
 export function copyState<T extends MachineState>(state: T): T {
-  return structuredClone(state);
+  const empty: Record<string, unknown[]> = {};
+  const shared: Record<string, unknown[]> = {};
+  for (const [key, value] of Object.entries(state)) {
+    if (SHARED_ITEM_ARRAYS.has(key) && Array.isArray(value)) {
+      empty[key] = [];
+      shared[key] = [...value];
+    }
+  }
+  // Clone everything else (the shared arrays emptied first), then put the array copies back
+  return Object.assign(structuredClone({ ...state, ...empty }), shared);
 }
 
 /** Writes a register; writes to $zero are ignored. */

@@ -15,6 +15,7 @@ import { alu } from "./alu.ts";
 import { branchTarget, decode, disassemble, jumpTarget, type Decoded } from "./decode.ts";
 import { fetch, load, MemoryError, store, type AccessSize } from "./memory.ts";
 import { writeRegister, type MachineState } from "./state.ts";
+import { hex } from "../utils/format.ts";
 
 /** The values on the datapath's wires during one instruction. */
 export interface DatapathValues {
@@ -175,8 +176,4 @@ export function step(state: MachineState): DatapathValues | null {
     state.error = { message: `${error.message} (${where})`, pc };
     return null;
   }
-}
-
-function hex(value: number): string {
-  return "0x" + value.toString(16).padStart(8, "0");
 }

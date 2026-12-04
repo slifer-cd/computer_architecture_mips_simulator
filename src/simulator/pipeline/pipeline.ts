@@ -23,6 +23,7 @@ import { fetch, load, MemoryError, store, type AccessSize } from "../memory.ts";
 import { createState, writeRegister } from "../state.ts";
 import { detectHazard, forwardedValue, forwardEx, forwardId } from "./hazards.ts";
 import { createBtb, predict, updateBtb } from "./predictor.ts";
+import { hex } from "../../utils/format.ts";
 import {
   DEFAULT_SETTINGS,
   TRACE_LIMIT,
@@ -90,6 +91,8 @@ export function step(state: PipelineState): CycleRecord | null {
     flushed: [],
     forwardA: "none",
     forwardB: "none",
+    forwardIdA: "none",
+    forwardIdB: "none",
     resolved: null,
   };
   /** Oldest first. */
@@ -200,6 +203,11 @@ export function step(state: PipelineState): CycleRecord | null {
       const a = forwardedValue(forwarding.forwardA, readData1, exMem, null);
       const b = forwardedValue(forwarding.forwardB, readData2, exMem, null);
 
+      // Recorded only for the operands ID uses: rs of jr, rs and rt of a branch compared here
+      const branchInId = control.branch !== "none" && settings.branchStage === "ID";
+      if (control.jump === "register" || branchInId) record.forwardIdA = forwarding.forwardA;
+      if (branchInId) record.forwardIdB = forwarding.forwardB;
+
       if (control.jump !== "none") {
         resolutions.push({
           stage: "ID",
@@ -208,7 +216,7 @@ export function step(state: PipelineState): CycleRecord | null {
           target: control.jump === "target" ? jumpTarget(decoded, ifId.pc) : a,
           conditional: false,
         });
-      } else if (control.branch !== "none" && settings.branchStage === "ID") {
+      } else if (branchInId) {
         resolutions.push({
           stage: "ID",
           instruction: ifId,
@@ -384,8 +392,4 @@ function addToTrace(state: PipelineState, record: CycleRecord) {
   const oldest = ids.length > 0 ? Math.min(...ids) : state.nextId;
   const keepFrom = state.traceInstructions.findIndex((instruction) => instruction.id >= oldest);
   if (keepFrom > 0) state.traceInstructions.splice(0, keepFrom);
-}
-
-function hex(value: number): string {
-  return "0x" + value.toString(16).padStart(8, "0");
 }

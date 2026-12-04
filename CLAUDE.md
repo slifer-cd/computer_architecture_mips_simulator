@@ -11,9 +11,10 @@ assembled program, each with its own datapath schematic:
 - **5-stage pipeline** (IF, ID, EX, MEM, WB): one clock cycle per step, with forwarding,
   stalls, flushes and branch prediction.
 
-Status: the assembler, both simulators and the UI (editor, messages, toolbar, both schematics,
-cycle chart, Registers / Memory / Statistics / BTB panels) work. Still to do: see `TODO.md`
-(examples, GitHub Pages deploy, smaller fixes).
+Status: the assembler, both simulators, the UI (editor, messages, toolbar, both schematics,
+cycle chart, Registers / Memory / Statistics / BTB panels) and the examples work; the README,
+page title and favicon (`public/favicon.svg`) are done. Still to do: see `TODO.md` (GitHub Pages
+deploy; tests later).
 
 No reference assembler: the output is checked against the green sheet (`MIPS_Green_Sheet.pdf`).
 
@@ -33,6 +34,10 @@ No reference assembler: the output is checked against the green sheet (`MIPS_Gre
   - `vp install`, `vp dev`, `vp run build` (`tsc -b && vp build`; plain `vp build` skips the
     type check), `vp check` (Oxfmt + Oxlint, type-aware), `vp check --fix`.
   - Run TS scripts with `vpx <file>`; don't add `tsx` / `ts-node`.
+  - Pre-commit hook: `.vite-hooks/pre-commit` runs `vp staged`, which runs `vp check --fix` on
+    the staged files (`staged` in `vite.config.ts`); a lint / type error stops the commit.
+    `prepare` (`vp config --no-agent`) installs it on `vp install`; `vp hooks status` /
+    `enable` / `disable`. `--no-agent` so installs don't rewrite `AGENTS.md` / `CLAUDE.md`.
 - **React 19** with the React Compiler (Babel preset in `vite.config.ts`).
 - **TypeScript** (strict; `verbatimModuleSyntax`, `erasableSyntaxOnly`: no `enum`, use
   `import type`, relative imports with the `.ts` / `.tsx` extension).
@@ -99,8 +104,10 @@ and a headless browser (Playwright, installed in the scratchpad, not in the proj
 - Jumps (`j`, `jal`, `jr`) are always resolved in ID (1 bubble); `jr` may stall for its register.
 - Prediction off = static not taken. The BTB (16 entries, direct-mapped, `beq` / `bne` only)
   gives the target in IF for taken / 1-bit / 2-bit; a miss fetches PC + 4. New 2-bit entries start
-  weakly in the direction seen. The BTB hit count includes wrong-path fetches.
-- The trace keeps the last 256 cycles (it is copied for every Step Back entry, ~0.5 ms).
+  weakly in the direction seen. The BTB hit count includes wrong-path fetches. Decided: the BTB
+  does not remember jumps (`j` / `jal` always cost 1 bubble).
+- The trace keeps the last 256 cycles. Its records are never changed once added, so `copyState`
+  shares them (a copy is ~20 µs instead of ~440 µs per cycle).
 
 ## Architecture
 
@@ -109,9 +116,17 @@ src/isa/         facts about MIPS (lookups only)
 src/assembler/   source text -> AssemblyResult        (pure TS, no React)
 src/simulator/   AssemblyResult -> running machine     (pure TS, no React)
 src/components/  React; App.tsx owns all state
-src/utils/       UI helpers
-examples/        .asm programs (empty so far)
+src/utils/       helpers: formatting (also used by the simulator), highlighting, examples
+examples/        .asm programs, each with a header comment saying what to look at
 ```
+
+### `examples/`
+
+`array-sum`, `function-call`, `recursion` (Fibonacci), `forwarding` (forwarding on / off,
+load-use), `branch-prediction` (nested loops, the 5 predictors), `ll-sc`. Rules: lines ≤ 30
+characters (they must fit the editor, gutter markers included); code indented 7 columns; every
+number in a header comment checked against a real run, and every example gives the same final
+registers and memory in single-cycle and in all 30 pipeline settings.
 
 ### `isa/`
 
@@ -138,8 +153,8 @@ line; `ok` = no errors.
 - `expand.ts`: pseudo-instructions → real ones; `nop` after `jal`; `expandedFrom` marks them.
 - `symbols.ts`: `pass1` → addresses per statement + symbol table; segment errors, size limits.
 - `encoder.ts`: `pass2` → machine words / data bytes, range checks, undefined labels.
-- Known limitation: `Statement.labels` has no line per label, so `SymbolInfo.line` is the line of
-  the statement (not of a label alone on its line).
+- Labels are `LabelDef { name, line }`: each keeps the line it is written on, so
+  `SymbolInfo.line` is right for a label alone on its line and for end labels.
 
 ### `simulator/`
 
@@ -149,13 +164,14 @@ line; `ok` = no errors.
   `disassemble`.
 - `alu.ts`: `alu(op, a, b, shamt)` → result, zero, overflow.
 - `state.ts`: `MachineState` (pc, registers, memory, link, textEnd, halted, error, cycles,
-  instructions), `createState`, `copyState` (`structuredClone`), `writeRegister`. **Any new
-  hidden state must be in the state object, or Step Back breaks.**
+  instructions), `createState`, `copyState` (`structuredClone`, except the items of
+  `trace` / `traceInstructions`, which are shared), `writeRegister`. **Any new hidden state must
+  be in the state object, or Step Back breaks; never change a trace item after adding it.**
 - `singleCycle.ts`: `step(state)` → `DatapathValues` (every wire of the datapath) or null.
 - `history.ts`: `History` ring buffer (1000 entries) for Step Back.
 - `pipeline/types.ts`: settings, `IfId` / `IdEx` / `ExMem` / `MemWb` (null = bubble), `BtbEntry`,
-  `CycleRecord` (stages, stall, flushed, forwardA / B, resolved), `PipelineState` (extends
-  MachineState), `BTB_SIZE`, `TRACE_LIMIT`.
+  `CycleRecord` (stages, stall, flushed, forwardA / B into EX, forwardIdA / B into ID,
+  resolved), `PipelineState` (extends MachineState), `BTB_SIZE`, `TRACE_LIMIT`.
 - `pipeline/hazards.ts`: `detectHazard`, `forwardEx`, `forwardId`, `forwardedValue`.
 - `pipeline/predictor.ts`: `createBtb`, `predict`, `updateBtb`, `counterMeaning`.
 - `pipeline/pipeline.ts`: `createPipelineState`, `step(state)` → `CycleRecord`. Order in a
@@ -164,16 +180,50 @@ line; `ok` = no errors.
 
 ### UI
 
-- `App.tsx`: the live machine in a ref; React renders snapshots `{ now, before }` (panels
-  highlight what changed); `datapath` = last single-cycle `DatapathValues`; Run = `setInterval`
-  16 ms with a 12 ms budget per tick; mode / settings changes restart the program.
-  Layout: toolbar; pipeline settings bar (pipeline mode); editor + messages on the left (34%);
-  main area = single-cycle schematic, or pipeline schematic (top) + cycle chart (bottom); one
-  side column with tabs (Registers / Memory / Statistics / BTB), closed by default.
-- `components/`: `Toolbar`, `CodeEditor` (transparent textarea over the highlighted text, gutter
-  with stage-labelled markers), `Messages`, `PipelineSettings`, `CycleChart` (last 48 cycles,
-  stays scrolled to the newest), `RegistersPanel`, `MemoryPanel`, `StatsPanel`, `BtbPanel`.
-- `components/schematic/`: `parts.tsx` (SVG Wire, Dot, Unit, Alu, Mux, PipeRegister, ValueTag),
-  `geometry.ts` (mux connection points), `SingleCycleDatapath.tsx`, `PipelineDatapath.tsx`.
-- `utils/`: `format.ts` (hex, signed, unsigned, binary), `highlight.ts` (lexer → coloured
-  segments), `examples.ts` (empty: see `TODO.md`).
+- `App.tsx`: starts with the `array-sum` example; the toolbar's **Examples** menu loads one into
+  the editor and assembles it (asks first if the editor's code was changed since the last load).
+  The live machine is in a ref; React renders snapshots `{ now, before }` (panels
+  highlight what changed); `datapath` = last single-cycle `DatapathValues`; Run =
+  `setInterval`: at Speed "Max" 16 ms ticks with a 12 ms budget each, at 1 / 2 / 5 / 10 / 25
+  steps per second one step per tick (Speed menu next to Run, can change while running); mode /
+  settings changes restart the program.
+  Layout: toolbar; pipeline settings bar (pipeline mode); editor + messages on the left
+  (`clamp(22rem, 22vw, 26rem)`; the examples keep lines ≤ 30 characters so they fit;
+  the toolbar's **Code** button hides the column, hidden with CSS so the editor keeps its
+  state, and an Assemble with errors shows it again);
+  main area = single-cycle schematic, or in pipeline mode tabs **Datapath / Cycle chart** (one
+  at a time, full height); one side column with tabs
+  (Registers / Memory / Statistics / BTB), closed by default.
+- `components/`: `Toolbar`, `Segmented` (the one segmented button group: mode, branch stage,
+  memory region / format), `CodeEditor` (transparent textarea over the highlighted text, gutter
+  with stage-labelled markers, one per stage in pipeline mode (decided: keep); `goToLine`
+  through `ref`), `Messages` (click → line),
+  `PipelineSettings`, `CycleChart` (the whole trace, up to `TRACE_LIMIT` cycles; each row has
+  cells only for its instruction's cycles, the rest is one spanning cell; stays scrolled to the
+  newest), `RegistersPanel`, `MemoryPanel`, `StatsPanel`, `BtbPanel`.
+- `components/schematic/`: drawn like the figures of Patterson & Hennessy 6th ed., chapter 4
+  (the slides are in `Patterson6e_MIPS_Ch04.pdf`, git-ignored, not redistributed).
+  - `parts.tsx`: shared SVG pieces: Wire, Dot, Unit, Alu, Mux, OvalUnit, AndGate,
+    PipeRegister (with WB / M / EX control fields on top), PortLabel, WireLabel, BusWidth,
+    ValueTag; `FONT` = 14 SVG units for every label.
+  - `geometry.ts`: connection points: `muxInput` / `muxOutput` / `muxSelect` / `muxBottom`,
+    `Oval`, `ovalEdge`, `ovalTop`.
+  - `SingleCycleDatapath.tsx`: book figure 4.24 ("Datapath With Jumps Added", slide 32): the
+    Control oval with every signal as a labelled wire with its value, branch adder + AND gate →
+    branch mux → jump mux. Additions: jump mux input 2 = R[rs] (`jr`), RegDst input 31,
+    MemtoReg PC + 8 / sc, ExtOp (sign / zero extend), bubble on the AND gate's Zero for `bne`.
+    ALUOp shows `funct` for R-format (the ALU control decodes it), else the operation.
+  - `PipelineDatapath.tsx`: book figure 4.65 ("Example: Branch Taken", slide 88) with the port
+    names / control fields of 4.51 (slide 69): hazard detection unit (PCWrite, IF/IDWrite,
+    control mux → bubble), forwarding unit + 00 / 01 / 10 muxes, RegDst mux in EX, the
+    EX/MEM → ID forwarding path (into "=" and onto the `jr` input). The branch
+    hardware follows the setting: "=" + adder in ID, or adder in EX with Branch AND Zero in EX /
+    MEM. PC mux: PC + 4, BTB target, target from ID (branch / `j` / `jr` mux), redirect from EX /
+    MEM. Values shown are those latched at the end of the cycle; WB shows what MEM/WB will
+    write.
+  - After changing a schematic, check it in a browser at the real size: labels collide easily
+    (port names inside units, value tags next to units).
+- `utils/`: `format.ts` (hex, signed, unsigned, binary; the one `hex` used everywhere, also by
+  the simulator), `highlight.ts` (lexer → coloured segments), `examples.ts` (`EXAMPLES`:
+  `examples/*.asm` bundled with `import.meta.glob` + `?raw`, in teaching order, title = first
+  header comment line; `findExample`).

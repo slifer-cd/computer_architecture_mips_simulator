@@ -6,6 +6,7 @@ import type {
   PipelineSettings as Settings,
   PredictionKind,
 } from "../simulator/pipeline/types.ts";
+import { Segmented, type SegmentOption } from "./Segmented.tsx";
 
 interface Props {
   settings: Settings;
@@ -13,10 +14,10 @@ interface Props {
   disabled?: boolean;
 }
 
-const STAGES: [BranchStage, string][] = [
-  ["ID", "ID"],
-  ["EX", "EX"],
-  ["MEM", "MEM"],
+const STAGES: SegmentOption<BranchStage>[] = [
+  { value: "ID", label: "ID" },
+  { value: "EX", label: "EX" },
+  { value: "MEM", label: "MEM" },
 ];
 
 const PREDICTIONS: [PredictionKind, string][] = [
@@ -43,24 +44,13 @@ export function PipelineSettings({ settings, onChange, disabled = false }: Props
 
       <div className="flex items-center gap-1.5">
         <span>Branches resolved in</span>
-        <div className="flex overflow-hidden rounded border border-border" role="group">
-          {STAGES.map(([stage, label]) => (
-            <button
-              key={stage}
-              type="button"
-              disabled={disabled}
-              aria-pressed={settings.branchStage === stage}
-              onClick={() => onChange({ ...settings, branchStage: stage })}
-              className={`px-2 enabled:cursor-pointer disabled:opacity-40 ${
-                settings.branchStage === stage
-                  ? "bg-accent text-white"
-                  : "bg-panel enabled:hover:bg-accent-soft"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Branches resolved in"
+          options={STAGES}
+          value={settings.branchStage}
+          onChange={(stage) => onChange({ ...settings, branchStage: stage })}
+          disabled={disabled}
+        />
       </div>
 
       <label className="flex items-center gap-1.5">

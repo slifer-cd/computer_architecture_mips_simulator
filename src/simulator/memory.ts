@@ -12,6 +12,7 @@
 // run and names the instruction.
 
 import { DATA_BASE, MEMORY_SIZE, TEXT_BASE } from "../isa/memoryMap.ts";
+import { hex } from "../utils/format.ts";
 
 export type AccessSize = 1 | 2 | 4;
 
@@ -84,8 +85,4 @@ function writeBytes(memory: Uint8Array, at: number, size: AccessSize, value: num
   for (let b = 0; b < size; b++) {
     memory[at + b] = (value >>> (8 * (size - 1 - b))) & 0xff;
   }
-}
-
-function hex(value: number): string {
-  return "0x" + value.toString(16).padStart(8, "0");
 }

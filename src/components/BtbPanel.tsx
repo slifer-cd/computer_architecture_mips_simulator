@@ -27,9 +27,6 @@ export function BtbPanel({ now, before, lineOf }: Props) {
 
   return (
     <div className="flex h-full flex-col bg-panel">
-      <div className="shrink-0 border-b border-border px-2 py-1 font-semibold">
-        Branch target buffer
-      </div>
       {note && <p className="px-2 py-1 text-muted">{note}</p>}
       {pipeline && (
         <div className="min-h-0 grow overflow-auto">

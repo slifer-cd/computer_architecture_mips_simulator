@@ -12,7 +12,7 @@
 // Duplicate labels were already reported by the parser.
 
 import { DATA_BASE, MEMORY_SIZE, TEXT_BASE } from "../isa/memoryMap.ts";
-import type { AssemblerMessage, Segment, Statement, SymbolInfo } from "./types.ts";
+import type { AssemblerMessage, LabelDef, Segment, Statement, SymbolInfo } from "./types.ts";
 
 export interface Pass1Result {
   symbols: Map<string, SymbolInfo>;
@@ -25,7 +25,7 @@ export interface Pass1Result {
 /** Size in bytes of one value of each data directive (also its alignment). */
 const DATA_SIZE: Record<string, number> = { ".word": 4, ".half": 2, ".byte": 1 };
 
-export function pass1(statements: Statement[], endLabels: string[]): Pass1Result {
+export function pass1(statements: Statement[], endLabels: LabelDef[]): Pass1Result {
   const symbols = new Map<string, SymbolInfo>();
   const addresses: (number | undefined)[] = [];
   const messages: AssemblerMessage[] = [];
@@ -39,8 +39,11 @@ export function pass1(statements: Statement[], endLabels: string[]): Pass1Result
     messages.push({ line, severity: "error", text });
   };
 
-  const define = (names: string[], line: number) => {
-    for (const name of names) symbols.set(name, { address: counter[segment], segment, line });
+  /** The labels get the current address; each keeps the line it is written on. */
+  const define = (labels: LabelDef[]) => {
+    for (const { name, line } of labels) {
+      symbols.set(name, { address: counter[segment], segment, line });
+    }
   };
 
   /** Moves the counter on by `size` bytes; reports once per segment if it runs out of room. */
@@ -64,11 +67,11 @@ export function pass1(statements: Statement[], endLabels: string[]): Pass1Result
           statement.line,
           `Instructions must be in .text ('${statement.mnemonic}' is in .data)`,
         );
-        define(statement.labels, statement.line);
+        define(statement.labels);
         addresses.push(undefined);
         continue;
       }
-      define(statement.labels, statement.line);
+      define(statement.labels);
       addresses.push(counter.text);
       advance(4, statement.line);
       continue;
@@ -76,7 +79,7 @@ export function pass1(statements: Statement[], endLabels: string[]): Pass1Result
 
     // Directives
     if (statement.name === ".text" || statement.name === ".data") {
-      define(statement.labels, statement.line);
+      define(statement.labels);
       addresses.push(undefined);
       segment = statement.name === ".text" ? "text" : "data";
       continue;
@@ -85,18 +88,17 @@ export function pass1(statements: Statement[], endLabels: string[]): Pass1Result
     const size = DATA_SIZE[statement.name];
     if (segment !== "data") {
       error(statement.line, `'${statement.name}' must be in .data`);
-      define(statement.labels, statement.line);
+      define(statement.labels);
       addresses.push(undefined);
       continue;
     }
     counter.data = alignUp(counter.data, size);
-    define(statement.labels, statement.line);
+    define(statement.labels);
     addresses.push(counter.data);
     advance(size * statement.args.length, statement.line);
   }
 
-  const lastLine = statements.at(-1)?.line ?? 1;
-  define(endLabels, lastLine);
+  define(endLabels);
 
   return { symbols, addresses, messages };
 }

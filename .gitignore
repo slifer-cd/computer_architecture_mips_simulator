@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Reference textbook chapter (not redistributed)
+Patterson6e_MIPS_Ch04.pdf

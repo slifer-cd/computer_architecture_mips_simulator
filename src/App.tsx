@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { assemble } from "./assembler/assembler.ts";
 import type { AssemblyResult } from "./assembler/types.ts";
 import { BtbPanel } from "./components/BtbPanel.tsx";
-import { CodeEditor, type LineMarker } from "./components/CodeEditor.tsx";
+import { CodeEditor, type CodeEditorHandle, type LineMarker } from "./components/CodeEditor.tsx";
 import { CycleChart } from "./components/CycleChart.tsx";
 import { MemoryPanel } from "./components/MemoryPanel.tsx";
 import { Messages, type RuntimeMessage } from "./components/Messages.tsx";
@@ -19,7 +19,7 @@ import { RegistersPanel } from "./components/RegistersPanel.tsx";
 import { PipelineDatapath } from "./components/schematic/PipelineDatapath.tsx";
 import { SingleCycleDatapath } from "./components/schematic/SingleCycleDatapath.tsx";
 import { StatsPanel } from "./components/StatsPanel.tsx";
-import { Toolbar, type SimulationMode } from "./components/Toolbar.tsx";
+import { Toolbar, type RunSpeed, type SimulationMode } from "./components/Toolbar.tsx";
 import { History } from "./simulator/history.ts";
 import { createPipelineState, step as pipelineStep } from "./simulator/pipeline/pipeline.ts";
 import {
@@ -31,28 +31,14 @@ import {
 } from "./simulator/pipeline/types.ts";
 import { step as singleStep, type DatapathValues } from "./simulator/singleCycle.ts";
 import { copyState, createState, type MachineState } from "./simulator/state.ts";
+import { EXAMPLES, findExample } from "./utils/examples.ts";
 import { hex } from "./utils/format.ts";
 
-const SAMPLE = `# Sum of an array
-        .data
-array:  .word 3, 4, -2, 10
-count:  .word 4
+/** The program in the editor at start: the first example. */
+const START_CODE = findExample("array-sum")?.source ?? "";
 
-        .text
-main:   lui  $t0, 0
-        ori  $t0, $t0, 0x2000   # $t0 = address of array
-        lw   $t1, 16($t0)       # $t1 = count
-        add  $t2, $zero, $zero  # $t2 = sum
-loop:   ble  $t1, $zero, done
-        lw   $t3, 0($t0)
-        add  $t2, $t2, $t3
-        addi $t0, $t0, 4
-        addi $t1, $t1, -1
-        j    loop
-done:
-`;
-
-/** Time the Run loop may spend per tick, and the tick interval (ms). */
+/** Run at "max" speed: time the loop may spend per tick, and the tick interval (ms). At a
+ *  set speed, each tick runs one step. */
 const RUN_BUDGET_MS = 12;
 const RUN_INTERVAL_MS = 16;
 
@@ -69,6 +55,14 @@ const PANELS = [
   { id: "btb", label: "BTB" },
 ] as const;
 type PanelId = (typeof PANELS)[number]["id"];
+
+/** The two views of the main area in pipeline mode, shown one at a time. */
+const PIPELINE_VIEWS = [
+  { id: "datapath", label: "Datapath" },
+  { id: "chart", label: "Cycle chart" },
+] as const;
+
+type PipelineView = (typeof PIPELINE_VIEWS)[number]["id"];
 
 /** Gutter label colours of the pipeline stages (written out in full so Tailwind finds them). */
 const STAGE_CLASS: Record<Stage, string> = {
@@ -93,7 +87,10 @@ function advance(state: MachineState, onValues: (values: DatapathValues) => void
 }
 
 export default function App() {
-  const [code, setCode] = useState(SAMPLE);
+  const [code, setCode] = useState(START_CODE);
+  /** The code as last loaded (start or an example): loading another one asks first if the
+   *  editor holds something else. */
+  const [loadedCode, setLoadedCode] = useState(START_CODE);
   const [result, setResult] = useState<AssemblyResult | null>(null);
   /** The code that `result` was assembled from. */
   const [assembledCode, setAssembledCode] = useState("");
@@ -102,14 +99,21 @@ export default function App() {
    *  Reset and Step Back. */
   const [datapath, setDatapath] = useState<DatapathValues | null>(null);
   const [running, setRunning] = useState(false);
+  const [speed, setSpeed] = useState<RunSpeed>("max");
   const [mode, setMode] = useState<SimulationMode>("single");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   /** The open side panel (one at a time, as tabs); null = side column closed. */
   const [panel, setPanel] = useState<PanelId | null>(null);
+  /** Pipeline mode: the main area shows the datapath or the cycle chart. */
+  const [pipelineView, setPipelineView] = useState<PipelineView>("datapath");
   /** Clicking a panel's button opens it, or closes the column if it is already open. */
   const togglePanel = (id: PanelId) => setPanel((open) => (open === id ? null : id));
+  /** The editor + messages column; hiding it gives the schematic the whole width. */
+  const [showCode, setShowCode] = useState(true);
 
   const machine = useRef<MachineState | null>(null);
+  /** The editor, to jump to a line when a message is clicked. */
+  const editor = useRef<CodeEditorHandle>(null);
   const [history] = useState(() => new History<MachineState>());
 
   const outdated = result !== null && code !== assembledCode;
@@ -144,11 +148,28 @@ export default function App() {
     publish(true);
   };
 
-  const handleAssemble = () => {
-    const assembled = assemble(code);
+  /** Assembles `source` and loads it into a fresh machine. */
+  const assembleAndLoad = (source: string) => {
+    const assembled = assemble(source);
+    if (!assembled.ok) setShowCode(true); // errors are listed under the editor
     setResult(assembled);
-    setAssembledCode(code);
+    setAssembledCode(source);
     load(assembled);
+  };
+
+  const handleAssemble = () => assembleAndLoad(code);
+
+  /** Puts an example in the editor and assembles it; asks first if the code was changed. */
+  const handleLoadExample = (id: string) => {
+    const example = findExample(id);
+    if (!example) return;
+    const changed = code !== loadedCode && code.trim() !== "";
+    if (changed && !window.confirm(`Replace your code with the example "${example.title}"?`)) {
+      return;
+    }
+    setCode(example.source);
+    setLoadedCode(example.source);
+    assembleAndLoad(example.source);
   };
 
   const handleStep = () => {
@@ -184,27 +205,34 @@ export default function App() {
     load(result);
   };
 
-  // Run: each tick runs as many steps as fit in the time budget, then shows the result once.
+  // Run: at "max" speed each tick runs as many steps as fit in the time budget, then shows the
+  // result once; at a set speed each tick runs one step. Changing the speed restarts the timer.
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => {
-      const live = machine.current;
-      if (!live) return;
-      const start = performance.now();
-      // A local object, not a reassigned variable: the React Compiler rejects reassigning
-      // effect variables from a callback
-      const last: { values: DatapathValues | null } = { values: null };
-      while (performance.now() - start < RUN_BUDGET_MS) {
-        history.record(live);
-        if (!advance(live, (values) => (last.values = values))) break;
-      }
-      const snapshot = copyState(live);
-      setView((previous) => ({ now: snapshot, before: previous?.now ?? null }));
-      if (last.values) setDatapath(last.values);
-      if (live.halted || live.error) setRunning(false);
-    }, RUN_INTERVAL_MS);
+    const max = speed === "max";
+    const id = setInterval(
+      () => {
+        const live = machine.current;
+        if (!live) return;
+        const start = performance.now();
+        // A local object, not a reassigned variable: the React Compiler rejects reassigning
+        // effect variables from a callback
+        const last: { values: DatapathValues | null } = { values: null };
+        do {
+          // Checked before recording: a finished machine must not add a Step Back entry
+          if (live.halted || live.error) break;
+          history.record(live);
+          if (!advance(live, (values) => (last.values = values))) break;
+        } while (max && performance.now() - start < RUN_BUDGET_MS);
+        const snapshot = copyState(live);
+        setView((previous) => ({ now: snapshot, before: previous?.now ?? null }));
+        if (last.values) setDatapath(last.values);
+        if (live.halted || live.error) setRunning(false);
+      },
+      max ? RUN_INTERVAL_MS : 1000 / speed,
+    );
     return () => clearInterval(id);
-  }, [running, history]);
+  }, [running, speed, history]);
 
   // What the panels show
   const lineOf = result?.lineOf;
@@ -248,6 +276,8 @@ export default function App() {
     <div className="flex h-full flex-col">
       <Toolbar
         onAssemble={handleAssemble}
+        examples={EXAMPLES}
+        onLoadExample={handleLoadExample}
         onStep={handleStep}
         onRunToggle={() => setRunning((r) => !r)}
         onStepBack={handleStepBack}
@@ -256,11 +286,16 @@ export default function App() {
         canStepBack={!running && history.size > 0 && view !== null}
         canReset={result?.ok === true}
         running={running}
+        speed={speed}
+        onSpeedChange={setSpeed}
         mode={mode}
         onModeChange={handleModeChange}
         pipelineAvailable={true}
-        toggles={PANELS.map((p) => ({ ...p, on: panel === p.id }))}
-        onToggle={(id) => togglePanel(id as PanelId)}
+        toggles={[
+          { id: "code", label: "Code", on: showCode },
+          ...PANELS.map((p) => ({ ...p, on: panel === p.id })),
+        ]}
+        onToggle={(id) => (id === "code" ? setShowCode((on) => !on) : togglePanel(id as PanelId))}
         status={status}
       />
       {mode === "pipeline" && (
@@ -268,9 +303,15 @@ export default function App() {
       )}
 
       <div className="flex min-h-0 grow">
-        <div className="flex w-[34%] min-w-80 shrink-0 flex-col border-r border-border">
+        {/* Hidden with CSS (not unmounted) so the editor keeps its scroll position and undo */}
+        <div
+          className={`w-[clamp(22rem,22vw,26rem)] shrink-0 flex-col border-r border-border ${
+            showCode ? "flex" : "hidden"
+          }`}
+        >
           <div className="min-h-0 grow">
             <CodeEditor
+              ref={editor}
               value={code}
               onChange={setCode}
               messages={result?.messages ?? []}
@@ -283,22 +324,44 @@ export default function App() {
               messages={result?.messages ?? []}
               runtimeError={runtimeError}
               summary={summary}
+              onSelectLine={(line) => editor.current?.goToLine(line)}
             />
           </div>
         </div>
 
         {mode === "pipeline" ? (
           <main className="flex min-w-0 grow flex-col">
-            {/* Split: the datapath on top, the cycle chart below */}
-            <div className="min-h-0 flex-[3] p-2">
-              <PipelineDatapath state={now && isPipeline(now) ? now : null} />
+            {/* Tabs: the datapath or the cycle chart, in the same place */}
+            <div className="flex shrink-0 items-end border-b border-border" role="tablist">
+              {PIPELINE_VIEWS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={pipelineView === v.id}
+                  onClick={() => setPipelineView(v.id)}
+                  className={`-mb-px cursor-pointer border-b-2 px-3 py-1 ${
+                    pipelineView === v.id
+                      ? "border-accent text-accent"
+                      : "border-transparent text-muted hover:text-text"
+                  }`}
+                >
+                  {v.label}
+                </button>
+              ))}
             </div>
-            <div className="min-h-0 flex-[2] border-t border-border">
-              <CycleChart
-                trace={now && isPipeline(now) ? now.trace : []}
-                instructions={now && isPipeline(now) ? now.traceInstructions : []}
-                lineOf={lineOf}
-              />
+            <div className="min-h-0 grow" role="tabpanel">
+              {pipelineView === "datapath" ? (
+                <div className="h-full p-2">
+                  <PipelineDatapath state={now && isPipeline(now) ? now : null} />
+                </div>
+              ) : (
+                <CycleChart
+                  trace={now && isPipeline(now) ? now.trace : []}
+                  instructions={now && isPipeline(now) ? now.traceInstructions : []}
+                  lineOf={lineOf}
+                />
+              )}
             </div>
           </main>
         ) : (

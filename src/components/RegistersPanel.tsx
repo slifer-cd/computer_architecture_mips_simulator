@@ -14,8 +14,6 @@ interface Props {
 export function RegistersPanel({ now, before }: Props) {
   return (
     <div className="flex h-full flex-col bg-panel">
-      <div className="shrink-0 border-b border-border px-2 py-1 font-semibold">Registers</div>
-
       {now === null ? (
         <p className="px-2 py-1 text-muted">Assemble a program to see the registers.</p>
       ) : (

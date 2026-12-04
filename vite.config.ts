@@ -5,6 +5,11 @@ import { defineConfig, lazyPlugins } from "vite-plus";
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Pre-commit hook (.vite-hooks/pre-commit runs `vp staged`): format, lint and type check the
+  // staged files
+  staged: {
+    "*": "vp check --fix",
+  },
   fmt: {},
   lint: {
     plugins: ["react", "typescript", "oxc"],

@@ -47,11 +47,18 @@ export type Operand =
   /** imm(rs), e.g. 8($sp). */
   | { kind: "memory"; offset: number; base: number };
 
+/** A label definition and the line it is written on (which may be an earlier line than its
+ *  statement's, when the label stands alone on its line). */
+export interface LabelDef {
+  name: string;
+  line: number;
+}
+
 export interface InstructionStatement {
   kind: "instruction";
   line: number;
   /** Labels defined on this statement (a line may hold several, or only labels). */
-  labels: string[];
+  labels: LabelDef[];
   /** Lowercase. */
   mnemonic: string;
   operands: Operand[];
@@ -63,7 +70,7 @@ export interface InstructionStatement {
 export interface DirectiveStatement {
   kind: "directive";
   line: number;
-  labels: string[];
+  labels: LabelDef[];
   /** Lowercase, with the dot: ".word". */
   name: string;
   args: Operand[];
