@@ -33,6 +33,10 @@ No reference assembler: the output is checked against the green sheet (`MIPS_Gre
   - `vp install`, `vp dev`, `vp run build` (`tsc -b && vp build`; plain `vp build` skips the
     type check), `vp check` (Oxfmt + Oxlint, type-aware), `vp check --fix`.
   - Run TS scripts with `vpx <file>`; don't add `tsx` / `ts-node`.
+  - Pre-commit hook: `.vite-hooks/pre-commit` runs `vp staged`, which runs `vp check --fix` on
+    the staged files (`staged` in `vite.config.ts`); a lint / type error stops the commit.
+    `prepare` (`vp config --no-agent`) installs it on `vp install`; `vp hooks status` /
+    `enable` / `disable`. `--no-agent` so installs don't rewrite `AGENTS.md` / `CLAUDE.md`.
 - **React 19** with the React Compiler (Babel preset in `vite.config.ts`).
 - **TypeScript** (strict; `verbatimModuleSyntax`, `erasableSyntaxOnly`: no `enum`, use
   `import type`, relative imports with the `.ts` / `.tsx` extension).
