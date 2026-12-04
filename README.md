@@ -5,8 +5,7 @@ it one instruction at a time (single-cycle) or through a 5-stage pipeline, while
 schematic, drawn like the figures of Patterson & Hennessy's _Computer Organization and Design_,
 shows how the data flows.
 
-**Live:** https://slifer-cd.github.io/computer_architecture_mips_simulator/ (once GitHub Pages
-is enabled for the repository)
+**Live:** https://slifer-cd.github.io/computer_architecture_mips_simulator/
 
 ## Features
 

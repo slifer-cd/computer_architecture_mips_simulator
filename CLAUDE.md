@@ -13,8 +13,9 @@ assembled program, each with its own datapath schematic:
 
 Status: the assembler, both simulators, the UI (editor, messages, toolbar, both schematics,
 cycle chart, Registers / Memory / Statistics / BTB panels) and the examples work; the README,
-page title and favicon (`public/favicon.svg`) are done. Still to do: see `TODO.md` (GitHub Pages
-deploy; tests later).
+page title and favicon (`public/favicon.svg`) are done, and the site is live on GitHub Pages
+(https://slifer-cd.github.io/computer_architecture_mips_simulator/). Still to do: see `TODO.md`
+(tests later).
 
 No reference assembler: the output is checked against the green sheet (`MIPS_Green_Sheet.pdf`).
 
@@ -43,8 +44,8 @@ No reference assembler: the output is checked against the green sheet (`MIPS_Gre
   `import type`, relative imports with the `.ts` / `.tsx` extension).
 - **Tailwind CSS v4** (`@tailwindcss/vite`), theme in `src/index.css`.
 - **Deploy**: `.github/workflows/deploy.yml` builds and deploys to GitHub Pages on every push to
-  `main` (`--base` = repo path). Pages is not enabled on the repo yet, so the workflow fails until
-  it is (see `TODO.md`).
+  `main` (`--base` = repo path). Pages is enabled (source: GitHub Actions). Release = merge
+  `dev` into `main` and push; check the workflow run with `gh run list`.
 
 There are no test files. Checks so far were throw-away scripts (`vpx` in the session scratchpad)
 and a headless browser (Playwright, installed in the scratchpad, not in the project).
