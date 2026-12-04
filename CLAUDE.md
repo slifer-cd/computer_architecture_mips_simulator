@@ -116,8 +116,16 @@ src/assembler/   source text -> AssemblyResult        (pure TS, no React)
 src/simulator/   AssemblyResult -> running machine     (pure TS, no React)
 src/components/  React; App.tsx owns all state
 src/utils/       helpers: formatting (also used by the simulator), highlighting, examples
-examples/        .asm programs (empty so far)
+examples/        .asm programs, each with a header comment saying what to look at
 ```
+
+### `examples/`
+
+`array-sum`, `function-call`, `recursion` (Fibonacci), `forwarding` (forwarding on / off,
+load-use), `branch-prediction` (nested loops, the 5 predictors), `ll-sc`. Rules: lines ≤ 30
+characters (they must fit the editor, gutter markers included); code indented 7 columns; every
+number in a header comment checked against a real run, and every example gives the same final
+registers and memory in single-cycle and in all 30 pipeline settings.
 
 ### `isa/`
 
