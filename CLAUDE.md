@@ -167,13 +167,35 @@ line; `ok` = no errors.
 - `App.tsx`: the live machine in a ref; React renders snapshots `{ now, before }` (panels
   highlight what changed); `datapath` = last single-cycle `DatapathValues`; Run = `setInterval`
   16 ms with a 12 ms budget per tick; mode / settings changes restart the program.
-  Layout: toolbar; pipeline settings bar (pipeline mode); editor + messages on the left (34%);
-  main area = single-cycle schematic, or pipeline schematic (top) + cycle chart (bottom); one
-  side column with tabs (Registers / Memory / Statistics / BTB), closed by default.
+  Layout: toolbar; pipeline settings bar (pipeline mode); editor + messages on the left
+  (`clamp(17rem, 22vw, 26rem)`); main area = single-cycle schematic, or in pipeline mode tabs
+  **Datapath / Cycle chart** (one at a time, full height); one side column with tabs
+  (Registers / Memory / Statistics / BTB), closed by default.
 - `components/`: `Toolbar`, `CodeEditor` (transparent textarea over the highlighted text, gutter
-  with stage-labelled markers), `Messages`, `PipelineSettings`, `CycleChart` (last 48 cycles,
-  stays scrolled to the newest), `RegistersPanel`, `MemoryPanel`, `StatsPanel`, `BtbPanel`.
-- `components/schematic/`: `parts.tsx` (SVG Wire, Dot, Unit, Alu, Mux, PipeRegister, ValueTag),
-  `geometry.ts` (mux connection points), `SingleCycleDatapath.tsx`, `PipelineDatapath.tsx`.
+  with stage-labelled markers), `Messages`, `PipelineSettings`, `CycleChart` (the whole trace,
+  up to `TRACE_LIMIT` cycles; each row has cells only for its instruction's cycles, the rest is
+  one spanning cell; stays scrolled to the newest), `RegistersPanel`, `MemoryPanel`,
+  `StatsPanel`, `BtbPanel`.
+- `components/schematic/`: drawn like the figures of Patterson & Hennessy 6th ed., chapter 4
+  (the slides are in `Patterson6e_MIPS_Ch04.pdf`, git-ignored, not redistributed).
+  - `parts.tsx`: shared SVG pieces: Wire, Dot, Unit, Alu, Mux, OvalUnit, AndGate,
+    PipeRegister (with WB / M / EX control fields on top), PortLabel, WireLabel, BusWidth,
+    ValueTag; `FONT` = 14 SVG units for every label.
+  - `geometry.ts`: connection points: `muxInput` / `muxOutput` / `muxSelect` / `muxBottom`,
+    `Oval`, `ovalEdge`, `ovalTop`.
+  - `SingleCycleDatapath.tsx`: book figure 4.24 ("Datapath With Jumps Added", slide 32): the
+    Control oval with every signal as a labelled wire with its value, branch adder + AND gate →
+    branch mux → jump mux. Additions: jump mux input 2 = R[rs] (`jr`), RegDst input 31,
+    MemtoReg PC + 8 / sc, ExtOp (sign / zero extend), bubble on the AND gate's Zero for `bne`.
+    ALUOp shows `funct` for R-format (the ALU control decodes it), else the operation.
+  - `PipelineDatapath.tsx`: book figure 4.65 ("Example: Branch Taken", slide 88) with the port
+    names / control fields of 4.51 (slide 69): hazard detection unit (PCWrite, IF/IDWrite,
+    control mux → bubble), forwarding unit + 00 / 01 / 10 muxes, RegDst mux in EX. The branch
+    hardware follows the setting: "=" + adder in ID, or adder in EX with Branch AND Zero in EX /
+    MEM. PC mux: PC + 4, BTB target, target from ID (branch / `j` / `jr` mux), redirect from EX /
+    MEM. Values shown are those latched at the end of the cycle; WB shows what MEM/WB will
+    write.
+  - After changing a schematic, check it in a browser at the real size: labels collide easily
+    (port names inside units, value tags next to units).
 - `utils/`: `format.ts` (hex, signed, unsigned, binary), `highlight.ts` (lexer → coloured
   segments), `examples.ts` (empty: see `TODO.md`).

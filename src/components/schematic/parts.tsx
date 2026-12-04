@@ -1,12 +1,13 @@
-// Shared SVG pieces for the two datapath schematics: wires, units, the ALU, muxes, pipeline
-// registers and value tags. They only draw; the schematics decide positions and what is active.
+// Shared SVG pieces for the two datapath schematics, in the style of Patterson & Hennessy's
+// figures: wires, units, ovals, the ALU, muxes, the AND gate, pipeline registers, labels and
+// value tags. They only draw; the schematics decide positions and what is active.
 //
 // Coordinates are SVG user units (the schematic's viewBox scales them to the screen). Colours
 // come from the theme: inactive parts are drawn muted, the parts the current instruction uses in
 // the accent colour, forwarding paths in the forwarding colour.
 
 import type { ReactNode } from "react";
-import { MUX_WIDTH, muxInput, type Point } from "./geometry.ts";
+import { MUX_WIDTH, muxInput, type Oval, type Point } from "./geometry.ts";
 
 /** How a part is drawn: unused, used by the current instruction, or a forwarding path. */
 export type Look = "idle" | "active" | "forward";
@@ -32,7 +33,7 @@ const TEXT: Record<Look, string> = {
 };
 
 /** Font size of every label (the schematic scales as a whole). */
-export const FONT = 12;
+export const FONT = 14;
 
 /** Arrowheads; put once inside each <svg>. */
 export function SchematicDefs() {
@@ -255,7 +256,12 @@ export function Mux(props: {
   );
 }
 
-/** A pipeline register: a tall bar with its name on top and the instruction it holds. */
+/** Height of one control field (WB / M / EX) on top of a pipeline register. */
+export const SECTION_HEIGHT = 24;
+
+/** A pipeline register: a tall bar with its name on top and the instruction it holds. As in the
+ *  book, the control fields it carries (WB, M, EX) are stacked on top of the bar, the last one
+ *  just above `y`; the name goes above them. */
 export function PipeRegister(props: {
   x: number;
   y: number;
@@ -265,34 +271,200 @@ export function PipeRegister(props: {
   holds: string | null;
   /** Drawn as flushed / stalled. */
   state?: "flushed" | "stalled" | null;
+  width?: number;
+  /** Control fields, top to bottom, e.g. ["WB", "M", "EX"]. */
+  sections?: string[];
+  /** Moves the name sideways (when a wire comes into the top of the bar). */
+  labelDx?: number;
 }) {
-  const width = 16;
+  const width = props.width ?? 16;
+  const sections = props.sections ?? [];
+  const top = props.y - sections.length * SECTION_HEIGHT;
   const fill =
     props.state === "flushed"
       ? "fill-flush/30"
       : props.state === "stalled"
         ? "fill-stall/40"
         : "fill-panel";
+  const stroke = props.holds ? "stroke-accent" : "stroke-border";
   return (
     <g>
       <title>{`${props.label}: ${props.holds ?? "bubble"}${props.state ? ` (${props.state})` : ""}`}</title>
+      {sections.map((name, i) => (
+        <g key={name}>
+          <rect
+            x={props.x}
+            y={top + i * SECTION_HEIGHT}
+            width={width}
+            height={SECTION_HEIGHT}
+            className={`${fill} ${stroke}`}
+            strokeWidth={1.5}
+          />
+          <text
+            x={props.x + width / 2}
+            y={top + i * SECTION_HEIGHT + SECTION_HEIGHT / 2 + FONT / 3}
+            textAnchor="middle"
+            fontSize={FONT * 0.85}
+            className={`font-sans ${props.holds ? "fill-accent" : "fill-muted"}`}
+          >
+            {name}
+          </text>
+        </g>
+      ))}
       <rect
         x={props.x}
         y={props.y}
         width={width}
         height={props.height}
         rx={3}
-        className={`${fill} ${props.holds ? "stroke-accent" : "stroke-border"}`}
+        className={`${fill} ${stroke}`}
         strokeWidth={2}
       />
       <text
-        x={props.x + width / 2}
-        y={props.y - 6}
+        x={props.x + width / 2 + (props.labelDx ?? 0)}
+        y={top - 6}
         textAnchor="middle"
         fontSize={FONT}
         className="fill-text font-sans font-semibold"
       >
         {props.label}
+      </text>
+    </g>
+  );
+}
+
+/** An oval unit (Control, Sign-extend, Shift left 2, ALU control, ...) with centred lines of
+ *  text. Use `ovalEdge` / `ovalTop` (geometry.ts) to connect wires. */
+export function OvalUnit(props: Oval & { lines: string[]; look?: Look; title?: string }) {
+  const look = props.look ?? "idle";
+  const { cx, cy, rx, ry, lines } = props;
+  return (
+    <g>
+      {props.title && <title>{props.title}</title>}
+      <ellipse
+        cx={cx}
+        cy={cy}
+        rx={rx}
+        ry={ry}
+        className={`fill-panel ${STROKE[look]}`}
+        strokeWidth={look === "idle" ? 1.5 : 2}
+      />
+      {lines.map((line, i) => (
+        <text
+          key={i}
+          x={cx}
+          y={cy + (i - (lines.length - 1) / 2) * FONT * 1.15 + FONT / 3}
+          textAnchor="middle"
+          fontSize={FONT}
+          className={`font-sans font-semibold ${TEXT[look]}`}
+        >
+          {line}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+/** An AND gate, inputs on the left (at 1/4 and 3/4 of the height), output on the right.
+ *  `invertBottom` draws a bubble on the lower input (bne inverts Zero). */
+export function AndGate(props: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  look?: Look;
+  invertBottom?: boolean;
+  title?: string;
+}) {
+  const look = props.look ?? "idle";
+  const { x, y, width: w, height: h } = props;
+  const r = h / 2;
+  const d = `M${x},${y} L${x + w - r},${y} A${r},${r} 0 0 1 ${x + w - r},${y + h} L${x},${y + h} z`;
+  return (
+    <g>
+      {props.title && <title>{props.title}</title>}
+      <path
+        d={d}
+        className={`fill-panel ${STROKE[look]}`}
+        strokeWidth={look === "idle" ? 1.5 : 2}
+      />
+      {props.invertBottom && (
+        <circle
+          cx={x - 4}
+          cy={y + (h * 3) / 4}
+          r={4}
+          className={`fill-panel ${STROKE[look]}`}
+          strokeWidth={1.5}
+        />
+      )}
+    </g>
+  );
+}
+
+/** Port names written inside a unit, next to where a wire connects (several lines are centred
+ *  on the port). */
+export function PortLabel(props: {
+  at: Point;
+  lines: string[];
+  anchor: "start" | "end";
+  look?: Look;
+}) {
+  const [x, y] = props.at;
+  const dx = props.anchor === "start" ? 5 : -5;
+  const first = y - ((props.lines.length - 1) * FONT * 1.1) / 2 + FONT / 3;
+  return (
+    <g>
+      {props.lines.map((line, i) => (
+        <text
+          key={i}
+          x={x + dx}
+          y={first + i * FONT * 1.1}
+          textAnchor={props.anchor}
+          fontSize={FONT}
+          className={`font-sans ${TEXT[props.look ?? "idle"]}`}
+        >
+          {line}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+/** A name written just above a wire, e.g. "Instruction [25–21]" or "ID/EX.MemRead". */
+export function WireLabel(props: {
+  at: Point;
+  text: string;
+  anchor?: "start" | "middle" | "end";
+  /** Control signal names are written in the accent colour, as in the book. */
+  kind?: "data" | "control";
+}) {
+  return (
+    <text
+      x={props.at[0]}
+      y={props.at[1] - 5}
+      textAnchor={props.anchor ?? "start"}
+      fontSize={FONT}
+      className={`font-sans ${props.kind === "control" ? "fill-accent" : "fill-muted"}`}
+    >
+      {props.text}
+    </text>
+  );
+}
+
+/** The bus-width mark: a short slash across a horizontal wire and the number of bits. */
+export function BusWidth(props: { at: Point; bits: number }) {
+  const [x, y] = props.at;
+  return (
+    <g>
+      <line x1={x - 4} y1={y + 6} x2={x + 4} y2={y - 6} className="stroke-muted" strokeWidth={1} />
+      <text
+        x={x}
+        y={y - 9}
+        textAnchor="middle"
+        fontSize={FONT * 0.85}
+        className="fill-muted font-sans"
+      >
+        {props.bits}
       </text>
     </g>
   );

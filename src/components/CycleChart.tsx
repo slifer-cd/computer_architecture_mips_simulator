@@ -8,11 +8,13 @@
 //   EX/MEM or MEM/WB).
 // - Branch / jump resolution: the cell shows ✓ (predicted right) or ✗ (mispredicted).
 //
-// Only the last MAX_CYCLES cycles are drawn; the view keeps scrolled to the newest cycle.
+// Every cycle the simulator keeps (the last TRACE_LIMIT) is drawn; the view keeps scrolled to
+// the newest cycle. Each row only has cells for the cycles its instruction was in the pipeline;
+// the empty parts before and after are one spanning cell each, so the table stays small.
 
 import { useEffect, useRef } from "react";
 import type { CycleRecord, Stage, TraceInstruction } from "../simulator/pipeline/types.ts";
-import { STAGES } from "../simulator/pipeline/types.ts";
+import { STAGES, TRACE_LIMIT } from "../simulator/pipeline/types.ts";
 
 interface Props {
   trace: CycleRecord[];
@@ -20,8 +22,6 @@ interface Props {
   /** Address -> source line, to show the line of each instruction. */
   lineOf: Map<number, number> | undefined;
 }
-
-const MAX_CYCLES = 48;
 
 /** Cell colours per stage (written out in full so Tailwind finds them). */
 const STAGE_CLASS: Record<Stage, string> = {
@@ -42,7 +42,7 @@ interface Cell {
 
 export function CycleChart({ trace, instructions, lineOf }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const records = trace.slice(-MAX_CYCLES);
+  const records = trace.slice(-TRACE_LIMIT);
   const lastCycle = records.at(-1)?.cycle ?? 0;
 
   // Keep the newest cycle (right) and the newest instructions (bottom) in view: after every new
@@ -132,14 +132,29 @@ export function CycleChart({ trace, instructions, lineOf }: Props) {
                     >
                       {instruction.text}
                     </td>
-                    {records.map((record) => {
-                      const cell = cells.get(instruction.id)?.get(record.cycle);
+                    {(() => {
+                      // Columns from the instruction's first to its last cycle; empty spans around
+                      const row = cells.get(instruction.id);
+                      const used = records
+                        .map((record, column) => (row?.has(record.cycle) ? column : -1))
+                        .filter((column) => column >= 0);
+                      const first = used[0] ?? 0;
+                      const last = used.at(-1) ?? -1;
                       return (
-                        <td key={record.cycle} className="p-px">
-                          {cell && <ChartCell cell={cell} />}
-                        </td>
+                        <>
+                          {first > 0 && <td colSpan={first} />}
+                          {records.slice(first, last + 1).map((record) => {
+                            const cell = row?.get(record.cycle);
+                            return (
+                              <td key={record.cycle} className="p-px">
+                                {cell && <ChartCell cell={cell} />}
+                              </td>
+                            );
+                          })}
+                          {last < records.length - 1 && <td colSpan={records.length - 1 - last} />}
+                        </>
                       );
-                    })}
+                    })()}
                   </tr>
                 );
               })}

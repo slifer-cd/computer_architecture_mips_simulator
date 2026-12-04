@@ -70,6 +70,14 @@ const PANELS = [
 ] as const;
 type PanelId = (typeof PANELS)[number]["id"];
 
+/** The two views of the main area in pipeline mode, shown one at a time. */
+const PIPELINE_VIEWS = [
+  { id: "datapath", label: "Datapath" },
+  { id: "chart", label: "Cycle chart" },
+] as const;
+
+type PipelineView = (typeof PIPELINE_VIEWS)[number]["id"];
+
 /** Gutter label colours of the pipeline stages (written out in full so Tailwind finds them). */
 const STAGE_CLASS: Record<Stage, string> = {
   IF: "bg-stage-if text-white",
@@ -106,6 +114,8 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   /** The open side panel (one at a time, as tabs); null = side column closed. */
   const [panel, setPanel] = useState<PanelId | null>(null);
+  /** Pipeline mode: the main area shows the datapath or the cycle chart. */
+  const [pipelineView, setPipelineView] = useState<PipelineView>("datapath");
   /** Clicking a panel's button opens it, or closes the column if it is already open. */
   const togglePanel = (id: PanelId) => setPanel((open) => (open === id ? null : id));
 
@@ -268,7 +278,7 @@ export default function App() {
       )}
 
       <div className="flex min-h-0 grow">
-        <div className="flex w-[34%] min-w-80 shrink-0 flex-col border-r border-border">
+        <div className="flex w-[clamp(17rem,22vw,26rem)] shrink-0 flex-col border-r border-border">
           <div className="min-h-0 grow">
             <CodeEditor
               value={code}
@@ -289,16 +299,37 @@ export default function App() {
 
         {mode === "pipeline" ? (
           <main className="flex min-w-0 grow flex-col">
-            {/* Split: the datapath on top, the cycle chart below */}
-            <div className="min-h-0 flex-[3] p-2">
-              <PipelineDatapath state={now && isPipeline(now) ? now : null} />
+            {/* Tabs: the datapath or the cycle chart, in the same place */}
+            <div className="flex shrink-0 items-end border-b border-border" role="tablist">
+              {PIPELINE_VIEWS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={pipelineView === v.id}
+                  onClick={() => setPipelineView(v.id)}
+                  className={`-mb-px cursor-pointer border-b-2 px-3 py-1 ${
+                    pipelineView === v.id
+                      ? "border-accent text-accent"
+                      : "border-transparent text-muted hover:text-text"
+                  }`}
+                >
+                  {v.label}
+                </button>
+              ))}
             </div>
-            <div className="min-h-0 flex-[2] border-t border-border">
-              <CycleChart
-                trace={now && isPipeline(now) ? now.trace : []}
-                instructions={now && isPipeline(now) ? now.traceInstructions : []}
-                lineOf={lineOf}
-              />
+            <div className="min-h-0 grow" role="tabpanel">
+              {pipelineView === "datapath" ? (
+                <div className="h-full p-2">
+                  <PipelineDatapath state={now && isPipeline(now) ? now : null} />
+                </div>
+              ) : (
+                <CycleChart
+                  trace={now && isPipeline(now) ? now.trace : []}
+                  instructions={now && isPipeline(now) ? now.traceInstructions : []}
+                  lineOf={lineOf}
+                />
+              )}
             </div>
           </main>
         ) : (
