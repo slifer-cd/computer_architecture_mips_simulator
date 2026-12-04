@@ -49,7 +49,12 @@ vp install        # install dependencies (also installs the pre-commit hook)
 vp dev            # start the dev server
 vp run build      # type check + production build into dist/
 vp check          # format, lint and type check
+vp test           # run the tests
 ```
+
+- Tests (`*.test.ts` next to the code) cover the instruction encodings, what each instruction
+  does, Step Back, and every example program; the pipeline must end with the same registers and
+  memory as the single-cycle simulator in all 30 setting combinations.
 
 - The pre-commit hook runs `vp check --fix` on the staged files.
 - Example programs live in [`examples/`](examples); a new `.asm` file there appears in the
