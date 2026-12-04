@@ -11,9 +11,10 @@ assembled program, each with its own datapath schematic:
 - **5-stage pipeline** (IF, ID, EX, MEM, WB): one clock cycle per step, with forwarding,
   stalls, flushes and branch prediction.
 
-Status: the assembler, both simulators and the UI (editor, messages, toolbar, both schematics,
-cycle chart, Registers / Memory / Statistics / BTB panels) work. Still to do: see `TODO.md`
-(examples, GitHub Pages deploy, smaller fixes).
+Status: the assembler, both simulators, the UI (editor, messages, toolbar, both schematics,
+cycle chart, Registers / Memory / Statistics / BTB panels) and the examples work; the README,
+page title and favicon (`public/favicon.svg`) are done. Still to do: see `TODO.md` (GitHub Pages
+deploy; tests later).
 
 No reference assembler: the output is checked against the green sheet (`MIPS_Green_Sheet.pdf`).
 

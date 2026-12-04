@@ -4,8 +4,6 @@
 
 - [ ] **Deploy**: turn on GitHub Pages (Settings → Pages → Source: GitHub Actions), merge
       `dev` into `main`, check that the workflow run succeeds and the page works.
-- [ ] Update `README.md` to describe what is built (it still says "planned").
-- [ ] `index.html`: real page title (still `computer_architecture_mips_simulator`) and a favicon.
 
 ## Later
 
