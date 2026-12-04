@@ -103,8 +103,10 @@ and a headless browser (Playwright, installed in the scratchpad, not in the proj
 - Jumps (`j`, `jal`, `jr`) are always resolved in ID (1 bubble); `jr` may stall for its register.
 - Prediction off = static not taken. The BTB (16 entries, direct-mapped, `beq` / `bne` only)
   gives the target in IF for taken / 1-bit / 2-bit; a miss fetches PC + 4. New 2-bit entries start
-  weakly in the direction seen. The BTB hit count includes wrong-path fetches.
-- The trace keeps the last 256 cycles (it is copied for every Step Back entry, ~0.5 ms).
+  weakly in the direction seen. The BTB hit count includes wrong-path fetches. Decided: the BTB
+  does not remember jumps (`j` / `jal` always cost 1 bubble).
+- The trace keeps the last 256 cycles. Its records are never changed once added, so `copyState`
+  shares them (a copy is ~20 µs instead of ~440 µs per cycle).
 
 ## Architecture
 
@@ -153,8 +155,9 @@ line; `ok` = no errors.
   `disassemble`.
 - `alu.ts`: `alu(op, a, b, shamt)` → result, zero, overflow.
 - `state.ts`: `MachineState` (pc, registers, memory, link, textEnd, halted, error, cycles,
-  instructions), `createState`, `copyState` (`structuredClone`), `writeRegister`. **Any new
-  hidden state must be in the state object, or Step Back breaks.**
+  instructions), `createState`, `copyState` (`structuredClone`, except the items of
+  `trace` / `traceInstructions`, which are shared), `writeRegister`. **Any new hidden state must
+  be in the state object, or Step Back breaks; never change a trace item after adding it.**
 - `singleCycle.ts`: `step(state)` → `DatapathValues` (every wire of the datapath) or null.
 - `history.ts`: `History` ring buffer (1000 entries) for Step Back.
 - `pipeline/types.ts`: settings, `IfId` / `IdEx` / `ExMem` / `MemWb` (null = bubble), `BtbEntry`,
@@ -174,13 +177,16 @@ line; `ok` = no errors.
   steps per second one step per tick (Speed menu next to Run, can change while running); mode /
   settings changes restart the program.
   Layout: toolbar; pipeline settings bar (pipeline mode); editor + messages on the left
-  (`clamp(22rem, 22vw, 26rem)`; the sample program keeps lines ≤ 30 characters so it fits);
+  (`clamp(22rem, 22vw, 26rem)`; the sample program keeps lines ≤ 30 characters so it fits;
+  the toolbar's **Code** button hides the column, hidden with CSS so the editor keeps its
+  state, and an Assemble with errors shows it again);
   main area = single-cycle schematic, or in pipeline mode tabs **Datapath / Cycle chart** (one
   at a time, full height); one side column with tabs
   (Registers / Memory / Statistics / BTB), closed by default.
 - `components/`: `Toolbar`, `Segmented` (the one segmented button group: mode, branch stage,
   memory region / format), `CodeEditor` (transparent textarea over the highlighted text, gutter
-  with stage-labelled markers; `goToLine` through `ref`), `Messages` (click → line),
+  with stage-labelled markers, one per stage in pipeline mode (decided: keep); `goToLine`
+  through `ref`), `Messages` (click → line),
   `PipelineSettings`, `CycleChart` (the whole trace, up to `TRACE_LIMIT` cycles; each row has
   cells only for its instruction's cycles, the rest is one spanning cell; stays scrolled to the
   newest), `RegistersPanel`, `MemoryPanel`, `StatsPanel`, `BtbPanel`.

@@ -12,20 +12,7 @@
 - [ ] Update `README.md` to describe what is built (it still says "planned").
 - [ ] `index.html`: real page title (still `computer_architecture_mips_simulator`) and a favicon.
 
-## Smaller fixes
+## Later
 
-- [ ] Schematic size: better since the narrower editor, `FONT` 14 and the Datapath / Cycle
-      chart tabs (single-cycle ≈ 14 px, pipeline ≈ 10 px on a 1600 × 900 window). The pipeline
-      drawing is still the smaller one (it is denser); options: zoom / pan, or hiding the editor.
-- [ ] Run at Max speed in pipeline mode is limited by copying the state (with the 256-cycle
-      trace) for Step Back (~0.5 ms per cycle); keep the trace outside the copied state if it
-      gets slow.
-
-## Open questions
-
-- [ ] Should the BTB also remember jumps (no bubble for known `j` / `jal`)? Currently `beq` /
-      `bne` only.
-- [ ] Editor marker in pipeline mode shows all instructions in flight (one label per stage):
-      keep, or show only one?
-- [ ] Tests: none yet (only when asked). The pipeline-vs-single-cycle comparison over all
-      settings would be the most useful one to keep.
+- [ ] Tests: none yet. The most useful one to keep: the pipeline-vs-single-cycle comparison
+      (same final registers and memory) over all settings.

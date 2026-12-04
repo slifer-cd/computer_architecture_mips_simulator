@@ -123,6 +123,8 @@ export default function App() {
   const [pipelineView, setPipelineView] = useState<PipelineView>("datapath");
   /** Clicking a panel's button opens it, or closes the column if it is already open. */
   const togglePanel = (id: PanelId) => setPanel((open) => (open === id ? null : id));
+  /** The editor + messages column; hiding it gives the schematic the whole width. */
+  const [showCode, setShowCode] = useState(true);
 
   const machine = useRef<MachineState | null>(null);
   /** The editor, to jump to a line when a message is clicked. */
@@ -163,6 +165,7 @@ export default function App() {
 
   const handleAssemble = () => {
     const assembled = assemble(code);
+    if (!assembled.ok) setShowCode(true); // errors are listed under the editor
     setResult(assembled);
     setAssembledCode(code);
     load(assembled);
@@ -285,8 +288,11 @@ export default function App() {
         mode={mode}
         onModeChange={handleModeChange}
         pipelineAvailable={true}
-        toggles={PANELS.map((p) => ({ ...p, on: panel === p.id }))}
-        onToggle={(id) => togglePanel(id as PanelId)}
+        toggles={[
+          { id: "code", label: "Code", on: showCode },
+          ...PANELS.map((p) => ({ ...p, on: panel === p.id })),
+        ]}
+        onToggle={(id) => (id === "code" ? setShowCode((on) => !on) : togglePanel(id as PanelId))}
         status={status}
       />
       {mode === "pipeline" && (
@@ -294,7 +300,12 @@ export default function App() {
       )}
 
       <div className="flex min-h-0 grow">
-        <div className="flex w-[clamp(22rem,22vw,26rem)] shrink-0 flex-col border-r border-border">
+        {/* Hidden with CSS (not unmounted) so the editor keeps its scroll position and undo */}
+        <div
+          className={`w-[clamp(22rem,22vw,26rem)] shrink-0 flex-col border-r border-border ${
+            showCode ? "flex" : "hidden"
+          }`}
+        >
           <div className="min-h-0 grow">
             <CodeEditor
               ref={editor}
