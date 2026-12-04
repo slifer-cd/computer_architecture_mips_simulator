@@ -1,4 +1,5 @@
-// Number formatting for the UI. Values are unsigned 32-bit numbers (as in the simulator).
+// Number formatting for the UI and the simulator's messages (plain TS, no React). Values are
+// unsigned 32-bit numbers (as in the simulator).
 
 /** `0x0000abcd`; `digits` hex digits after the prefix (8 for a word, 4 for a half, 2 for a
  *  byte). */

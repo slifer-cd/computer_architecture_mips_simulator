@@ -11,6 +11,7 @@ import { DATA_BASE, MEMORY_SIZE, TEXT_BASE } from "../isa/memoryMap.ts";
 import { REG } from "../isa/registers.ts";
 import type { MachineState } from "../simulator/state.ts";
 import { hex, signed } from "../utils/format.ts";
+import { Segmented } from "./Segmented.tsx";
 
 interface Props {
   now: MachineState | null;
@@ -33,21 +34,22 @@ export function MemoryPanel({ now, before }: Props) {
   return (
     <div className="flex h-full flex-col bg-panel">
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1">
-        <span className="font-semibold">Memory</span>
-        <Choice
+        <Segmented
+          label="Memory region"
           options={[
-            ["data", "Data"],
-            ["stack", "Stack"],
-            ["text", "Text"],
+            { value: "data", label: "Data" },
+            { value: "stack", label: "Stack" },
+            { value: "text", label: "Text" },
           ]}
           value={region}
           onChange={setRegion}
         />
         <span className="ml-auto" />
-        <Choice
+        <Segmented
+          label="Number format"
           options={[
-            ["hex", "Hex"],
-            ["dec", "Dec"],
+            { value: "hex", label: "Hex" },
+            { value: "dec", label: "Dec" },
           ]}
           value={format}
           onChange={setFormat}
@@ -162,30 +164,5 @@ function wordAt(memory: Uint8Array, address: number): number {
       (memory[address + 2] << 8) |
       memory[address + 3]) >>>
     0
-  );
-}
-
-/** A small group of buttons where one is selected. */
-function Choice<T extends string>(props: {
-  options: [T, string][];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="flex overflow-hidden rounded border border-border" role="group">
-      {props.options.map(([value, label]) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={props.value === value}
-          onClick={() => props.onChange(value)}
-          className={`px-2 enabled:cursor-pointer ${
-            props.value === value ? "bg-accent text-white" : "bg-panel hover:bg-accent-soft"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
   );
 }

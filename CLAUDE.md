@@ -109,7 +109,7 @@ src/isa/         facts about MIPS (lookups only)
 src/assembler/   source text -> AssemblyResult        (pure TS, no React)
 src/simulator/   AssemblyResult -> running machine     (pure TS, no React)
 src/components/  React; App.tsx owns all state
-src/utils/       UI helpers
+src/utils/       helpers: formatting (also used by the simulator), highlighting, examples
 examples/        .asm programs (empty so far)
 ```
 
@@ -171,8 +171,9 @@ line; `ok` = no errors.
   (`clamp(17rem, 22vw, 26rem)`); main area = single-cycle schematic, or in pipeline mode tabs
   **Datapath / Cycle chart** (one at a time, full height); one side column with tabs
   (Registers / Memory / Statistics / BTB), closed by default.
-- `components/`: `Toolbar`, `CodeEditor` (transparent textarea over the highlighted text, gutter
-  with stage-labelled markers), `Messages`, `PipelineSettings`, `CycleChart` (the whole trace,
+- `components/`: `Toolbar`, `Segmented` (the one segmented button group: mode, branch stage,
+  memory region / format), `CodeEditor` (transparent textarea over the highlighted text, gutter
+  with stage-labelled markers; `goToLine` through `ref`), `Messages` (click → line), `PipelineSettings`, `CycleChart` (the whole trace,
   up to `TRACE_LIMIT` cycles; each row has cells only for its instruction's cycles, the rest is
   one spanning cell; stays scrolled to the newest), `RegistersPanel`, `MemoryPanel`,
   `StatsPanel`, `BtbPanel`.
@@ -197,5 +198,6 @@ line; `ok` = no errors.
     write.
   - After changing a schematic, check it in a browser at the real size: labels collide easily
     (port names inside units, value tags next to units).
-- `utils/`: `format.ts` (hex, signed, unsigned, binary), `highlight.ts` (lexer → coloured
-  segments), `examples.ts` (empty: see `TODO.md`).
+- `utils/`: `format.ts` (hex, signed, unsigned, binary; the one `hex` used everywhere, also by
+  the simulator), `highlight.ts` (lexer → coloured segments), `examples.ts` (empty: see
+  `TODO.md`).

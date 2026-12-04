@@ -2,6 +2,7 @@
 // status text. It holds no state; App decides what is enabled.
 
 import type { ReactNode } from "react";
+import { Segmented } from "./Segmented.tsx";
 
 export type SimulationMode = "single" | "pipeline";
 
@@ -71,20 +72,17 @@ export function Toolbar(props: Props) {
 
       <Separator />
 
-      <div className="flex overflow-hidden rounded border border-border" role="group">
-        <ModeButton
-          label="Single-cycle"
-          active={props.mode === "single"}
-          disabled={running}
-          onClick={() => props.onModeChange("single")}
-        />
-        <ModeButton
-          label="Pipeline"
-          active={props.mode === "pipeline"}
-          disabled={running || !props.pipelineAvailable}
-          onClick={() => props.onModeChange("pipeline")}
-        />
-      </div>
+      <Segmented
+        label="Simulation mode"
+        options={[
+          { value: "single", label: "Single-cycle" },
+          { value: "pipeline", label: "Pipeline", disabled: !props.pipelineAvailable },
+        ]}
+        value={props.mode}
+        onChange={props.onModeChange}
+        disabled={running}
+        tall
+      />
 
       {props.toggles.length > 0 && <Separator />}
       {props.toggles.map((toggle) => (
@@ -130,27 +128,6 @@ function Button({ onClick, disabled, primary, pressed, title, children }: Button
       className={`rounded border px-2 py-0.5 enabled:cursor-pointer disabled:opacity-40 ${look}`}
     >
       {children}
-    </button>
-  );
-}
-
-function ModeButton(props: {
-  label: string;
-  active: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={props.onClick}
-      disabled={props.disabled}
-      aria-pressed={props.active}
-      className={`px-2 py-0.5 enabled:cursor-pointer disabled:opacity-40 ${
-        props.active ? "bg-accent text-white" : "bg-panel enabled:hover:bg-accent-soft"
-      }`}
-    >
-      {props.label}
     </button>
   );
 }

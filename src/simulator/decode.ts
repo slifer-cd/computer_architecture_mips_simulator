@@ -11,6 +11,7 @@
 import { controlFor, type ControlSignals } from "../isa/control.ts";
 import { findByCode, type InstructionDef } from "../isa/instructions.ts";
 import { REGISTER_NAMES } from "../isa/registers.ts";
+import { hex } from "../utils/format.ts";
 
 export interface Decoded {
   word: number;
@@ -90,9 +91,9 @@ export function disassemble(decoded: Decoded, pc: number): string {
     case "rs":
       return `${m} ${r(rs)}`;
     case "rt, rs, imm":
-      return `${m} ${r(rt)}, ${r(rs)}, ${def.imm === "zero" ? hex16(decoded.imm) : signedImm}`;
+      return `${m} ${r(rt)}, ${r(rs)}, ${def.imm === "zero" ? hex(decoded.imm, 4) : signedImm}`;
     case "rt, imm":
-      return `${m} ${r(rt)}, ${hex16(decoded.imm)}`;
+      return `${m} ${r(rt)}, ${hex(decoded.imm, 4)}`;
     case "rs, rt, label":
       return `${m} ${r(rs)}, ${r(rt)}, ${hex(branchTarget(decoded, pc))}`;
     case "rt, imm(rs)":
@@ -100,12 +101,4 @@ export function disassemble(decoded: Decoded, pc: number): string {
     case "label":
       return `${m} ${hex(jumpTarget(decoded, pc))}`;
   }
-}
-
-function hex(value: number): string {
-  return "0x" + value.toString(16).padStart(8, "0");
-}
-
-function hex16(value: number): string {
-  return "0x" + value.toString(16).padStart(4, "0");
 }

@@ -23,6 +23,7 @@ import { fetch, load, MemoryError, store, type AccessSize } from "../memory.ts";
 import { createState, writeRegister } from "../state.ts";
 import { detectHazard, forwardedValue, forwardEx, forwardId } from "./hazards.ts";
 import { createBtb, predict, updateBtb } from "./predictor.ts";
+import { hex } from "../../utils/format.ts";
 import {
   DEFAULT_SETTINGS,
   TRACE_LIMIT,
@@ -384,8 +385,4 @@ function addToTrace(state: PipelineState, record: CycleRecord) {
   const oldest = ids.length > 0 ? Math.min(...ids) : state.nextId;
   const keepFrom = state.traceInstructions.findIndex((instruction) => instruction.id >= oldest);
   if (keepFrom > 0) state.traceInstructions.splice(0, keepFrom);
-}
-
-function hex(value: number): string {
-  return "0x" + value.toString(16).padStart(8, "0");
 }

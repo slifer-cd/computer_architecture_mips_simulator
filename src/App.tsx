@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { assemble } from "./assembler/assembler.ts";
 import type { AssemblyResult } from "./assembler/types.ts";
 import { BtbPanel } from "./components/BtbPanel.tsx";
-import { CodeEditor, type LineMarker } from "./components/CodeEditor.tsx";
+import { CodeEditor, type CodeEditorHandle, type LineMarker } from "./components/CodeEditor.tsx";
 import { CycleChart } from "./components/CycleChart.tsx";
 import { MemoryPanel } from "./components/MemoryPanel.tsx";
 import { Messages, type RuntimeMessage } from "./components/Messages.tsx";
@@ -120,6 +120,8 @@ export default function App() {
   const togglePanel = (id: PanelId) => setPanel((open) => (open === id ? null : id));
 
   const machine = useRef<MachineState | null>(null);
+  /** The editor, to jump to a line when a message is clicked. */
+  const editor = useRef<CodeEditorHandle>(null);
   const [history] = useState(() => new History<MachineState>());
 
   const outdated = result !== null && code !== assembledCode;
@@ -205,6 +207,8 @@ export default function App() {
       // effect variables from a callback
       const last: { values: DatapathValues | null } = { values: null };
       while (performance.now() - start < RUN_BUDGET_MS) {
+        // Checked before recording: a finished machine must not add a Step Back entry
+        if (live.halted || live.error) break;
         history.record(live);
         if (!advance(live, (values) => (last.values = values))) break;
       }
@@ -281,6 +285,7 @@ export default function App() {
         <div className="flex w-[clamp(17rem,22vw,26rem)] shrink-0 flex-col border-r border-border">
           <div className="min-h-0 grow">
             <CodeEditor
+              ref={editor}
               value={code}
               onChange={setCode}
               messages={result?.messages ?? []}
@@ -293,6 +298,7 @@ export default function App() {
               messages={result?.messages ?? []}
               runtimeError={runtimeError}
               summary={summary}
+              onSelectLine={(line) => editor.current?.goToLine(line)}
             />
           </div>
         </div>
